@@ -1,0 +1,38 @@
+cmake_minimum_required(VERSION 3.10)
+project(WebcamCapture)
+
+set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+# 启用 ExternalProject
+include(ExternalProject)
+# 包含外部项目
+include(3rdparty/libjpeg.cmake)
+include(3rdparty/libyuv.cmake)
+include(3rdparty/x264.cmake)
+include(3rdparty/live555.cmake)
+
+if(WIN32)
+    add_definitions(-DPLATFORM_WINDOWS)
+    add_definitions(-DWIN32_LEAN_AND_MEAN)
+    add_definitions(-DNOMINMAX)
+
+    add_library(webcam STATIC src/webcam_interface.cpp src/webcam_factory.cpp src/vfw_capture.cpp)
+    target_link_libraries(webcam vfw32.lib comctl32.lib)
+
+else()
+    add_definitions(-DPLATFORM_LINUX)
+    find_package(Threads REQUIRED)
+
+    add_library(webcam STATIC src/webcam_interface.cpp src/webcam_factory.cpp src/v4l2_capture.cpp)
+    target_link_libraries(webcam ${CMAKE_THREAD_LIBS_INIT})
+endif()
+
+target_include_directories(webcam PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+add_executable(webcam_capture main.cpp)
+target_compile_definitions(webcam_capture PRIVATE NO_OPENSSL LIVEMEDIA_API=)
+target_link_libraries(webcam_capture webcam x264 libyuv libjpeg live555)
+
+message(STATUS "Build completed for ${CMAKE_SYSTEM_NAME}")
+message(STATUS "C compiler: ${CMAKE_C_COMPILER}")
+message(STATUS "C++ compiler: ${CMAKE_CXX_COMPILER}")
