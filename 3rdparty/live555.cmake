@@ -2,18 +2,18 @@
 
 if(WIN32)
     set(LIVE555_BYPRODUCT
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/BasicUsageEnvironment.lib
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/UsageEnvironment.lib
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/groupsock.lib
         ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/liveMedia.lib
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/BasicUsageEnvironment.lib
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/groupsock.lib
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/UsageEnvironment.lib
         ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/EpollTaskScheduler.lib
     )
 else()
     set(LIVE555_BYPRODUCT
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/libBasicUsageEnvironment.a
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/libUsageEnvironment.a
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/libgroupsock.a
         ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/libliveMedia.a
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/libBasicUsageEnvironment.a
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/libgroupsock.a
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/libUsageEnvironment.a
         ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/libEpollTaskScheduler.a
     )
 endif()
@@ -53,6 +53,7 @@ set(LIVE555_LIB_DIR ${LIVE555_INSTALL_DIR}/lib)
 # Interface target for consumers.
 add_library(live555 INTERFACE)
 target_include_directories(live555 INTERFACE
+    "${LIVE555_INCLUDE_DIR}"
     "${LIVE555_INCLUDE_DIR}/BasicUsageEnvironment"
     "${LIVE555_INCLUDE_DIR}/EpollTaskScheduler"
     "${LIVE555_INCLUDE_DIR}/groupsock"
