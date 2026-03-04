@@ -4,6 +4,8 @@
 #ifdef PLATFORM_WINDOWS
 
 #include "webcam_interface.h"
+#include "frame_queue.h"
+#include <memory>
 #include <windows.h>
 #include <vfw.h>
 
@@ -20,6 +22,9 @@ public:
   bool grab() override;
   bool retrieve(WebcamFrame& frame) override;
 
+  bool startCapture();
+  void stopCapture();
+
   double get(int propId) const override;
   bool set(int propId, double value) override;
 
@@ -34,6 +39,7 @@ private:
   CAPSTATUS status;
   bool isConnected;
   std::string deviceName;
+  std::unique_ptr<FrameQueue<WebcamFrame>> frameQueue_;
 
   bool initCapture(int deviceIndex);
   void cleanup();

@@ -12,14 +12,13 @@ struct WebcamFrame {
     int channels;
     size_t size;
     bool isJpeg;
-    size_t jpegSize;
 
-    WebcamFrame() : data(nullptr), width(0), height(0), channels(3), size(0), isJpeg(false), jpegSize(0) {}
+    WebcamFrame() : data(nullptr), width(0), height(0), channels(3), size(0), isJpeg(false) {}
     WebcamFrame(uint8_t* img_data, int w, int h, int ch)
-        : data(img_data), width(w), height(h), channels(ch), size(static_cast<size_t>(w) * h * ch), isJpeg(false), jpegSize(0) {}
+        : data(img_data), width(w), height(h), channels(ch), size(static_cast<size_t>(w) * h * ch), isJpeg(false) {}
 
     bool empty() const { return data == nullptr || width == 0 || height == 0; }
-    void release() { if (data) { delete[] data; data = nullptr; } width = height = 0; size = 0; isJpeg = false; jpegSize = 0; }
+    void release() { if (data) { delete[] data; data = nullptr; } width = height = 0; size = 0; isJpeg = false; }
 };
 
 class WebcamCaptureImpl {
@@ -47,6 +46,9 @@ public:
     virtual bool read(WebcamFrame& frame) = 0;
     virtual bool grab() = 0;
     virtual bool retrieve(WebcamFrame& frame) = 0;
+
+    virtual bool startCapture() { return true; }
+    virtual void stopCapture() {}
 
     virtual double get(int propId) const = 0;
     virtual bool set(int propId, double value) = 0;
@@ -90,6 +92,9 @@ public:
 
     bool grab();
     bool retrieve(WebcamFrame& frame);
+
+    bool startCapture();
+    void stopCapture();
 
     double get(int propId) const;
     bool set(int propId, double value);

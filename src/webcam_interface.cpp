@@ -47,6 +47,17 @@ bool WebcamCapture::retrieve(WebcamFrame& frame) {
     return impl->retrieve(frame);
 }
 
+bool WebcamCapture::startCapture() {
+    if (!impl || !impl->isOpened()) return false;
+    return impl->startCapture();
+}
+
+void WebcamCapture::stopCapture() {
+    if (impl) {
+        impl->stopCapture();
+    }
+}
+
 double WebcamCapture::get(int propId) const {
     if (!impl) return 0;
     return impl->get(propId);

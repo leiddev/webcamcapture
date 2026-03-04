@@ -17,38 +17,54 @@
 #pragma comment(lib, "vfw32.lib")
 
 static std::mutex g_frameMutex;
-static uint8_t* g_frameBuffer = nullptr;
-static long g_frameSize = 0;
-static std::atomic<bool> g_newFrame{false};
+static std::atomic<bool> g_captureRunning{false};
 static HWND g_capWnd = nullptr;
-static bool g_isJpeg = false;
-static long g_actualSize = 0;
+static FrameQueue<WebcamFrame>* g_frameQueue = nullptr;
 
 static bool isJpegData(uint8_t* data, long size) {
     if (size < 2) return false;
     return data[0] == 0xFF && data[1] == 0xD8;
 }
 
+LRESULT CALLBACK ErrorCallbackProc(HWND hWnd, int nErrID, LPSTR lpErrorText) {
+    if (!g_capWnd) return FALSE;
+    std::cerr << "VFW: Error " << nErrID << ": " << lpErrorText << std::endl;
+    return (LRESULT)TRUE;
+}
+
+LRESULT CALLBACK StatusCallbackProc(HWND hWnd, int nID, LPSTR lpStatusText) {
+    if (!g_capWnd) return FALSE;
+    std::cout << "VFW: Status " << nID << ": " << lpStatusText << std::endl;
+    return (LRESULT)TRUE;
+}
+
 LRESULT CALLBACK FrameCallbackProc(HWND hWnd, LPVIDEOHDR lpVHdr) {
     if (lpVHdr && lpVHdr->lpData && lpVHdr->dwBytesUsed > 0) {
-        g_isJpeg = isJpegData(lpVHdr->lpData, lpVHdr->dwBytesUsed);
-        
-        if (g_isJpeg) {
-            g_actualSize = lpVHdr->dwBytesUsed;
-        } else {
-            g_actualSize = g_frameSize;
-        }
+        std::lock_guard<std::mutex> lock(g_frameMutex);
 
-        if (g_frameBuffer && g_frameSize >= g_actualSize) {
-            memcpy(g_frameBuffer, lpVHdr->lpData, g_actualSize);
-            g_newFrame = true;
+        bool isJpeg = isJpegData(lpVHdr->lpData, lpVHdr->dwBytesUsed);
+        long actualSize = lpVHdr->dwBytesUsed;
+
+        WebcamFrame frame;
+        frame.data = new uint8_t[actualSize];
+        memcpy(frame.data, lpVHdr->lpData, actualSize);
+        frame.width = 0;
+        frame.height = 0;
+        frame.channels = 3;
+        frame.size = actualSize;
+        frame.isJpeg = isJpeg;
+
+        if (g_frameQueue) {
+          g_frameQueue->tryPush(std::move(frame));
         }
+        //std::cout << "VFW: Frame callback" << std::endl;
     }
     return TRUE;
 }
 
 VFWCapture::VFWCapture(int deviceIndex, int width, int height) 
     : WebcamCaptureImpl(width, height), hwnd(nullptr), isConnected(false) {
+    frameQueue_ = std::make_unique<FrameQueue<WebcamFrame>>(10);
     InitCommonControls();
     open(deviceIndex);
 }
@@ -58,22 +74,17 @@ VFWCapture::~VFWCapture() {
 }
 
 void VFWCapture::cleanup() {
+    g_captureRunning = false;
+    g_frameQueue = nullptr;
+    
     if (hwnd) {
-        capSetCallbackOnFrame(hwnd, nullptr);
         capSetCallbackOnVideoStream(hwnd, nullptr);
         capCaptureStop(hwnd);
         DestroyWindow(hwnd);
         hwnd = nullptr;
     }
 
-    if (g_frameBuffer) {
-        delete[] g_frameBuffer;
-        g_frameBuffer = nullptr;
-    }
-    g_frameSize = 0;
-    g_newFrame = false;
     g_capWnd = nullptr;
-
     isConnected = false;
 }
 
@@ -117,35 +128,45 @@ bool VFWCapture::initCapture(int deviceIndex) {
     height = status.uiImageHeight;
 
     g_capWnd = hwnd;
-    g_frameSize = width * height * 3;
-    g_frameBuffer = new uint8_t[g_frameSize];
-    memset(g_frameBuffer, 0, g_frameSize);
+    g_frameQueue = frameQueue_.get();
 
-    capSetCallbackOnFrame(hwnd, FrameCallbackProc);
+    capSetCallbackOnError(hwnd, ErrorCallbackProc);
+    capSetCallbackOnStatus(hwnd, StatusCallbackProc);
+    capSetCallbackOnVideoStream(hwnd, FrameCallbackProc);
 
     CAPTUREPARMS cp;
     capCaptureGetSetup(hwnd, &cp, sizeof(CAPTUREPARMS));
     cp.fYield = TRUE;
-    cp.dwRequestMicroSecPerFrame = 33333;
+    cp.dwRequestMicroSecPerFrame = 1000000 / 30;
     cp.fCaptureAudio = FALSE;
     cp.wPercentDropForError = 100;
+    cp.fAbortLeftMouse = FALSE;
+    cp.fAbortRightMouse = FALSE;
+    cp.wNumVideoRequested = 10;
+    cp.wNumAudioRequested = 10;
     capCaptureSetSetup(hwnd, &cp, sizeof(CAPTUREPARMS));
 
     BITMAPINFOHEADER bmih = {0};
     capGetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER));
-    bmih.biSize = sizeof(BITMAPINFOHEADER);
-    bmih.biWidth = width;
-    bmih.biHeight = height;
-    bmih.biPlanes = 1;
-    bmih.biBitCount = 24;
-    bmih.biCompression = MAKEFOURCC('M', 'J', 'P', 'G');
-    capSetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER));
+    
+    // Use MJPEG if supported by camera, otherwise use default format
+    if (bmih.biCompression == 0 || bmih.biCompression == MAKEFOURCC('M', 'J', 'P', 'G')) {
+        bmih.biSize = sizeof(BITMAPINFOHEADER);
+        bmih.biWidth = width;
+        bmih.biHeight = height;
+        bmih.biPlanes = 1;
+        bmih.biBitCount = 24;
+        bmih.biCompression = MAKEFOURCC('M', 'J', 'P', 'G');
+        capSetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER));
+    }
 
-    capPreviewRate(hwnd, 30);
-    capPreview(hwnd, TRUE);
+    // Get actual format setting
+    capGetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER));
+    std::cout << "VFW: Using format " << (bmih.biCompression == MAKEFOURCC('M', 'J', 'P', 'G') ? "MJPEG" : "RGB/YUV") << std::endl;
 
     deviceName = "Camera " + std::to_string(deviceIndex);
     isConnected = true;
+    
     return true;
 }
 
@@ -155,7 +176,35 @@ bool VFWCapture::open(int deviceIndex) {
 }
 
 void VFWCapture::release() {
+    stopCapture();
     cleanup();
+}
+
+bool VFWCapture::startCapture() {
+    if (!isConnected || !hwnd) {
+        return false;
+    }
+
+    if (g_captureRunning) {
+        return true;
+    }
+
+    if (capCaptureSequenceNoFile(hwnd)) {
+        g_captureRunning = true;
+        std::cout << "VFW: Continuous capture started" << std::endl;
+        return true;
+    }
+
+    std::cerr << "VFW: Failed to start continuous capture" << std::endl;
+    return false;
+}
+
+void VFWCapture::stopCapture() {
+    if (hwnd && g_captureRunning) {
+        capCaptureStop(hwnd);
+        g_captureRunning = false;
+        std::cout << "VFW: Continuous capture stopped" << std::endl;
+    }
 }
 
 bool VFWCapture::grab() {
@@ -163,26 +212,26 @@ bool VFWCapture::grab() {
         return false;
     }
 
-    g_newFrame = false;
-    return capGrabFrameNoStop(hwnd) != FALSE;
+    if (!g_captureRunning) {
+        if (!startCapture()) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 bool VFWCapture::retrieve(WebcamFrame& frame) {
-    if (!g_newFrame || !g_frameBuffer) {
+    if (!frameQueue_ || frameQueue_->isEmpty()) {
         return false;
     }
 
-    frame.data = new uint8_t[g_actualSize];
-    memcpy(frame.data, g_frameBuffer, g_actualSize);
-    frame.width = width;
-    frame.height = height;
-    frame.channels = 3;
-    frame.size = g_frameSize;
-    frame.isJpeg = g_isJpeg;
-    frame.jpegSize = g_actualSize;
-
-    g_newFrame = false;
-    return true;
+    if (frameQueue_->tryPop(frame)) {
+        frame.width = width;
+        frame.height = height;
+        return true;
+    }
+    return false;
 }
 
 bool VFWCapture::read(WebcamFrame& frame) {
@@ -190,16 +239,19 @@ bool VFWCapture::read(WebcamFrame& frame) {
         return false;
     }
 
-    if (!grab()) return false;
-
-    for (int i = 0; i < 30; i++) {
-        Sleep(10);
-        if (g_newFrame) {
-            break;
+    if (!g_captureRunning) {
+        if (!startCapture()) {
+            return false;
         }
     }
 
-    return retrieve(frame);
+    for (int i = 0; i < 20; i++) {
+        if (retrieve(frame)) {
+            return true;
+        }
+        Sleep(10);
+    }
+    return false;
 }
 
 double VFWCapture::get(int propId) const {
