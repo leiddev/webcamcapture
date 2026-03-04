@@ -17,21 +17,44 @@ if(WIN32)
     add_definitions(-DWIN32_LEAN_AND_MEAN)
     add_definitions(-DNOMINMAX)
 
-    add_library(webcam STATIC src/webcam_interface.cpp src/webcam_factory.cpp src/vfw_capture.cpp)
+    add_library(webcam STATIC 
+        src/webcam_interface.cpp 
+        src/webcam_factory.cpp 
+        src/vfw_capture.cpp
+    )
     target_link_libraries(webcam vfw32.lib comctl32.lib)
 
 else()
     add_definitions(-DPLATFORM_LINUX)
     find_package(Threads REQUIRED)
 
-    add_library(webcam STATIC src/webcam_interface.cpp src/webcam_factory.cpp src/v4l2_capture.cpp)
+    add_library(webcam STATIC 
+        src/webcam_interface.cpp 
+        src/webcam_factory.cpp 
+        src/v4l2_capture.cpp
+    )
     target_link_libraries(webcam ${CMAKE_THREAD_LIBS_INIT})
 endif()
 
+# 添加流水线模块
+add_library(pipeline STATIC
+    src/yuv_converter.cpp
+    src/h264_encoder.cpp
+    src/rtsp_server.cpp
+    src/pipeline.cpp
+)
+
 target_include_directories(webcam PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_include_directories(pipeline PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(pipeline x264 libyuv libjpeg live555)
+if(WIN32)
+    target_link_libraries(pipeline ws2_32)
+endif()
+target_compile_definitions(pipeline PRIVATE NO_OPENSSL LIVEMEDIA_API=)
+
 add_executable(webcam_capture main.cpp)
 target_compile_definitions(webcam_capture PRIVATE NO_OPENSSL LIVEMEDIA_API=)
-target_link_libraries(webcam_capture webcam x264 libyuv libjpeg live555)
+target_link_libraries(webcam_capture webcam pipeline)
 
 message(STATUS "Build completed for ${CMAKE_SYSTEM_NAME}")
 message(STATUS "C compiler: ${CMAKE_C_COMPILER}")

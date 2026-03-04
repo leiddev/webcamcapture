@@ -14,6 +14,7 @@
 
 #include "include/webcam_interface.h"
 #include "include/jpeg_helper.h"
+#include "include/pipeline.h"
 
 std::string generateTimestamp() {
     auto now = std::chrono::system_clock::now();
@@ -34,16 +35,16 @@ bool saveAsJpeg(const WebcamFrame& frame, const std::string& filename, int quali
         return false;
     }
 
-    if (frame.isJpeg && frame.jpegSize > 0) {
+    if (frame.isJpeg) {
         FILE* f = fopen(filename.c_str(), "wb");
         if (!f) {
             std::cerr << "Error: Cannot open file " << filename << std::endl;
             return false;
         }
-        size_t written = fwrite(frame.data, 1, frame.jpegSize, f);
+        size_t written = fwrite(frame.data, 1, frame.size, f);
         fclose(f);
         
-        if (written == (size_t)frame.jpegSize) {
+        if (written == (size_t)frame.size) {
             std::cout << "Saved (raw JPEG): " << filename << std::endl;
             return true;
         } else {
@@ -68,8 +69,23 @@ void sleep_ms(int milliseconds) {
 #endif
 }
 
-int main() {
-    std::cout << "=== Webcam Capture Program ===" << std::endl;
+void printUsage(const char* programName) {
+    std::cout << "Usage: " << programName << " [options]" << std::endl;
+    std::cout << "Options:" << std::endl;
+    std::cout << "  --rtsp              Start RTSP streaming server" << std::endl;
+    std::cout << "  --port <port>      RTSP server port (default: 8554)" << std::endl;
+    std::cout << "  --width <width>    Video width (default: 1280)" << std::endl;
+    std::cout << "  --height <height>  Video height (default: 720)" << std::endl;
+    std::cout << "  --fps <fps>        Video fps (default: 30)" << std::endl;
+    std::cout << "  --bitrate <bps>    Video bitrate (default: 2000000)" << std::endl;
+    std::cout << "  --help             Show this help" << std::endl;
+    std::cout << std::endl;
+    std::cout << "Default mode: JPEG capture mode" << std::endl;
+    std::cout << "Press 's' to save snapshot, 'q' to quit" << std::endl;
+}
+
+bool runJpegMode(int width, int height) {
+    std::cout << "=== Webcam Capture Program (JPEG Mode) ===" << std::endl;
 
 #ifdef PLATFORM_WINDOWS
     std::cout << "Platform: Windows (VFW)" << std::endl;
@@ -86,11 +102,11 @@ int main() {
 
     std::cout << "Initializing camera..." << std::endl;
 
-    WebcamCapture webcam(0, 1280, 720);
+    WebcamCapture webcam(0, width, height);
 
     if (!webcam.isOpened()) {
         std::cerr << "Error: Cannot open camera!" << std::endl;
-        return -1;
+        return false;
     }
 
     webcam.printInfo();
@@ -106,7 +122,6 @@ int main() {
 
         if (frame.empty()) {
             std::cerr << "Error: Failed to capture frame!" << std::endl;
-            //break;
             continue;
         }
 
@@ -116,7 +131,6 @@ int main() {
         if (GetAsyncKeyState('S') & 0x8000) {
             std::string filename = "snapshot_" + generateTimestamp() + ".jpg";
             saveAsJpeg(frame, filename, 95);
-            //sleep_ms(500);
         }
         if (GetAsyncKeyState('Q') & 0x8000) {
             std::cout << "Quitting..." << std::endl;
@@ -143,5 +157,115 @@ int main() {
         sleep_ms(33);
     }
 
-    return 0;
+    return true;
+}
+
+bool runRtspMode(int width, int height, int fps, int bitrate, int port) {
+    std::cout << "=== Webcam Capture Program (RTSP Mode) ===" << std::endl;
+    std::cout << "Resolution: " << width << "x" << height << std::endl;
+    std::cout << "FPS: " << fps << std::endl;
+    std::cout << "Bitrate: " << bitrate << " bps" << std::endl;
+    std::cout << "RTSP Port: " << port << std::endl;
+    std::cout << std::endl;
+
+    VideoPipeline pipeline;
+    pipeline.setRtspPort(port);
+
+    if (!pipeline.start(width, height, fps, bitrate)) {
+        std::cerr << "Failed to start pipeline" << std::endl;
+        return false;
+    }
+
+    std::thread rtspThread([&pipeline]() {
+        pipeline.getRtspServer()->run();
+    });
+
+    std::cout << "RTSP server is running..." << std::endl;
+    std::cout << "Press 'q' to quit" << std::endl;
+
+    auto lastStatsTime = std::chrono::steady_clock::now();
+
+    while (pipeline.isRunning()) {
+#ifdef PLATFORM_WINDOWS
+        if (GetAsyncKeyState('Q') & 0x8000) {
+            std::cout << "\nQuitting..." << std::endl;
+            break;
+        }
+#else
+        fd_set rfds;
+        struct timeval tv;
+        FD_ZERO(&rfds);
+        FD_SET(STDIN_FILENO, &rfds);
+        tv.tv_sec = 0;
+        tv.tv_usec = 100000;
+        if (select(1, &rfds, NULL, NULL, &tv) > 0) {
+            char key;
+            if (read(STDIN_FILENO, &key, 1) > 0 && (key == 'q' || key == 'Q')) {
+                std::cout << "\nQuitting..." << std::endl;
+                break;
+            }
+        }
+#endif
+
+        auto now = std::chrono::steady_clock::now();
+        auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - lastStatsTime).count();
+        if (elapsed >= 3) {
+            auto stats = pipeline.getStats();
+            std::cout << "\rFPS - Capture: " << stats.captureFps
+                      << " | Convert: " << stats.convertFps
+                      << " | Encode: " << stats.encodeFps
+                      << " | Stream: " << stats.streamFps
+                      << " | Queue sizes: " << stats.captureQueueSize
+                      << "/" << stats.yuvQueueSize
+                      << "/" << stats.h264QueueSize
+                      << "    " << std::flush;
+            lastStatsTime = now;
+        }
+
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    }
+
+    pipeline.stop();
+
+    if (rtspThread.joinable()) {
+        rtspThread.join();
+    }
+
+    std::cout << "\nPipeline stopped." << std::endl;
+    return true;
+}
+
+int main(int argc, char* argv[]) {
+    bool rtspMode = false;
+    int width = 1280;
+    int height = 720;
+    int fps = 30;
+    int bitrate = 2000000;
+    int port = 8554;
+
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--help" || arg == "-h") {
+            printUsage(argv[0]);
+            return 0;
+        } else if (arg == "--rtsp") {
+            rtspMode = true;
+        } else if (arg == "--port" && i + 1 < argc) {
+            port = std::stoi(argv[++i]);
+        } else if (arg == "--width" && i + 1 < argc) {
+            width = std::stoi(argv[++i]);
+        } else if (arg == "--height" && i + 1 < argc) {
+            height = std::stoi(argv[++i]);
+        } else if (arg == "--fps" && i + 1 < argc) {
+            fps = std::stoi(argv[++i]);
+        } else if (arg == "--bitrate" && i + 1 < argc) {
+            bitrate = std::stoi(argv[++i]);
+        }
+    }
+
+    if (rtspMode) {
+        return runRtspMode(width, height, fps, bitrate, port) ? 0 : -1;
+    } else {
+        return runJpegMode(width, height) ? 0 : -1;
+    }
 }

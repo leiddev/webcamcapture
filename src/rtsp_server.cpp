@@ -1,0 +1,278 @@
+#include "rtsp_server.h"
+
+#include <iostream>
+#include <sstream>
+#include <iomanip>
+
+// live555 H.264 byte-stream framer
+#include "H264VideoStreamFramer.hh"
+
+H264FramedSource::H264FramedSource(UsageEnvironment& env,
+                                   FrameQueue<H264Encoder::EncodedFrame>* frameQueue)
+    : FramedSource(env), frameQueue_(frameQueue) {
+}
+
+H264FramedSource::~H264FramedSource() {
+    if (currentFrame_.data) {
+        delete[] currentFrame_.data;
+        currentFrame_.data = nullptr;
+        currentFrame_.size = 0;
+    }
+
+    // Cancel any pending delayed task callbacks into this object:
+    if (nextTask() != nullptr) {
+        envir().taskScheduler().unscheduleDelayedTask(nextTask());
+        nextTask() = nullptr;
+    }
+}
+
+H264FramedSource* H264FramedSource::createNew(UsageEnvironment& env,
+                                               FrameQueue<H264Encoder::EncodedFrame>* frameQueue) {
+    return new H264FramedSource(env, frameQueue);
+}
+
+void H264FramedSource::doGetNextFrame() {
+    deliverFrame();
+}
+
+void H264FramedSource::doStopGettingFrames() {
+    if (nextTask() != nullptr) {
+        envir().taskScheduler().unscheduleDelayedTask(nextTask());
+        nextTask() = nullptr;
+    }
+}
+
+void H264FramedSource::deliverFrame0(void* clientData) {
+    static_cast<H264FramedSource*>(clientData)->deliverFrame();
+}
+
+void H264FramedSource::deliverFrame() {
+    // If a downstream object hasn't asked for data, there's nothing to do yet.
+    if (!isCurrentlyAwaitingData()) {
+        return;
+    }
+
+    if (!frameQueue_) {
+        handleClosure();
+        return;
+    }
+
+    // Never block the live555 event loop thread. If no frame is available yet,
+    // reschedule a short delayed retry.
+    if (!frameQueue_->tryPop(currentFrame_)) {
+        // Retry shortly (10ms).
+        nextTask() = envir().taskScheduler().scheduleDelayedTask(10 * 1000, deliverFrame0, this);
+        return;
+    }
+
+    const unsigned frameSize = static_cast<unsigned>(currentFrame_.size);
+    if (frameSize > fMaxSize) {
+        fFrameSize = fMaxSize;
+        fNumTruncatedBytes = frameSize - fMaxSize;
+    } else {
+        fFrameSize = frameSize;
+        fNumTruncatedBytes = 0;
+    }
+
+    if (fFrameSize > 0) {
+        memcpy(fTo, currentFrame_.data, fFrameSize);
+    }
+
+    // Timestamps: our encoder PTS is in "frames" (x264 picOut_.i_pts), but earlier code
+    // treated it like milliseconds. Use a monotonic-ish presentation time instead:
+    gettimeofday(&fPresentationTime, nullptr);
+    fDurationInMicroseconds = 33333; // default ~30fps
+
+    // Release the encoder buffer now that we've copied it into live555's buffer.
+    if (currentFrame_.data) {
+        delete[] currentFrame_.data;
+        currentFrame_.data = nullptr;
+    }
+    currentFrame_.size = 0;
+
+    FramedSource::afterGetting(this);
+}
+
+H264OnDemandServerMediaSubsession::H264OnDemandServerMediaSubsession(
+    UsageEnvironment& env, StreamReplicator* replicator, int width, int height)
+    : OnDemandServerMediaSubsession(env, True),
+      replicator_(replicator), width_(width), height_(height) {
+}
+
+H264OnDemandServerMediaSubsession::~H264OnDemandServerMediaSubsession() {
+}
+
+H264OnDemandServerMediaSubsession* H264OnDemandServerMediaSubsession::createNew(
+    UsageEnvironment& env, StreamReplicator* replicator, int width, int height) {
+    return new H264OnDemandServerMediaSubsession(env, replicator, width, height);
+}
+
+FramedSource* H264OnDemandServerMediaSubsession::createNewStreamSource(
+    unsigned clientSessionId, unsigned& estBitrate) {
+    estBitrate = 2000000;
+
+    if (!replicator_) {
+        return nullptr;
+    }
+
+    FramedSource* replica = replicator_->createStreamReplica();
+
+    // 使用 H264VideoStreamFramer 解析 AnnexB 字节流（带起始码的 H.264 原始流）。
+    // 参考 live555 的 H264VideoFileServerMediaSubsession 实现。
+    return H264VideoStreamFramer::createNew(envir(), replica);
+}
+
+RTPSink* H264OnDemandServerMediaSubsession::createNewRTPSink(
+    Groupsock* rtpGroupsock, unsigned char rtpPayloadTypeIfDynamic,
+    FramedSource* inputSource) {
+    return H264VideoRTPSink::createNew(envir(), rtpGroupsock, rtpPayloadTypeIfDynamic);
+}
+
+RtspServer::RtspServer()
+    : env_(nullptr), rtspServer_(nullptr), session_(nullptr),
+      videoSource_(nullptr), subsession_(nullptr), rtpSink_(nullptr),
+      frameQueue_(nullptr), rtspPort_(8554), running_(false), scheduler_(nullptr),
+      eventLoopRunning_(false), eventLoopWatchVariable_(0) {
+    replicator_ = nullptr;
+}
+
+RtspServer::~RtspServer() {
+    stop();
+}
+
+bool RtspServer::init(int port, const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) {
+    rtspPort_ = port;
+    sps_ = sps;
+    pps_ = pps;
+
+    scheduler_ = BasicTaskScheduler::createNew();
+    env_ = BasicUsageEnvironment::createNew(*scheduler_);
+
+    rtspServer_ = RTSPServer::createNew(*env_, port, nullptr);
+    if (!rtspServer_) {
+        std::cerr << "Failed to create RTSP server on port " << port << std::endl;
+        return false;
+    }
+
+    OutPacketBuffer::maxSize = 2000000;
+
+    return true;
+}
+
+void RtspServer::setVideoSource(FrameQueue<H264Encoder::EncodedFrame>* queue) {
+    frameQueue_ = queue;
+}
+
+void RtspServer::start() {
+    if (running_ || !env_ || !rtspServer_) {
+        return;
+    }
+
+    if (!frameQueue_) {
+        std::cerr << "Video source not set" << std::endl;
+        return;
+    }
+
+    OutPacketBuffer::maxSize = 2000000;
+
+    videoSource_ = H264FramedSource::createNew(*env_, frameQueue_);
+
+    // Replicate the input stream so multiple RTSP clients don't contend on one FramedSource.
+    replicator_ = StreamReplicator::createNew(*env_, videoSource_, False);
+
+    subsession_ = H264OnDemandServerMediaSubsession::createNew(*env_, replicator_, 1280, 720);
+
+    session_ = ServerMediaSession::createNew(*env_, "live", "Camera Stream",
+                                              "Live H264 Video Stream", True);
+    session_->addSubsession(subsession_);
+    rtspServer_->addServerMediaSession(session_);
+
+    char* url = rtspServer_->rtspURL(session_);
+    std::cout << "Play video using: " << url << std::endl;
+    delete[] url;
+
+    eventLoopWatchVariable_ = 0;
+    running_ = true;
+}
+
+void RtspServer::stop() {
+    running_ = false;
+    eventLoopWatchVariable_ = 1; // causes doEventLoop(&watchVar) to return
+
+    // If the event loop is currently running on another thread, defer cleanup until it exits.
+    if (eventLoopRunning_.load()) {
+        return;
+    }
+
+    cleanup();
+}
+
+void RtspServer::run() {
+    if (!running_) {
+        return;
+    }
+
+    if (!env_) {
+        return;
+    }
+
+    eventLoopRunning_.store(true);
+    eventLoopWatchVariable_ = 0;
+    env_->taskScheduler().doEventLoop(&eventLoopWatchVariable_);
+    eventLoopRunning_.store(false);
+
+    // If we've been asked to stop, perform cleanup on the event-loop thread.
+    if (!running_) {
+        cleanup();
+    }
+}
+
+void RtspServer::cleanup() {
+    if (session_ && rtspServer_) {
+        rtspServer_->removeServerMediaSession(session_);
+        Medium::close(session_);
+        session_ = nullptr;
+    }
+
+    if (subsession_) {
+        Medium::close(subsession_);
+        subsession_ = nullptr;
+    }
+
+    if (replicator_) {
+        // Closing the ServerMediaSession/MediaSubsession above should have torn down any active replicas.
+        // Be defensive: only close if no replicas remain.
+        if (replicator_->numReplicas() == 0) {
+            Medium::close(replicator_);
+        } else {
+            // If replicas remain, we avoid closing to prevent invalidating them mid-shutdown.
+            // The RTSP server teardown above should normally prevent this case.
+        }
+        replicator_ = nullptr;
+    }
+
+    if (videoSource_) {
+        Medium::close(videoSource_);
+        videoSource_ = nullptr;
+    }
+
+    if (rtpSink_) {
+        Medium::close(rtpSink_);
+        rtpSink_ = nullptr;
+    }
+
+    if (rtspServer_) {
+        Medium::close(rtspServer_);
+        rtspServer_ = nullptr;
+    }
+
+    if (env_) {
+        env_->reclaim();
+        env_ = nullptr;
+    }
+
+    if (scheduler_) {
+        delete scheduler_;
+        scheduler_ = nullptr;
+    }
+}

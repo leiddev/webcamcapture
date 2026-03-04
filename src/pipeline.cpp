@@ -1,0 +1,186 @@
+#include "pipeline.h"
+
+#include <iostream>
+#include <chrono>
+#include <thread>
+
+VideoPipeline::VideoPipeline()
+    : running_(false), width_(1280), height_(720), fps_(30), bitrate_(2000000),
+      rtspPort_(8554), captureFpsCounter_(0), convertFpsCounter_(0),
+      encodeFpsCounter_(0), streamFpsCounter_(0) {
+    lastFpsTime_ = std::chrono::steady_clock::now();
+}
+
+VideoPipeline::~VideoPipeline() {
+    stop();
+}
+
+bool VideoPipeline::start(int width, int height, int fps, int bitrate) {
+    if (running_) {
+        return false;
+    }
+
+    width_ = width;
+    height_ = height;
+    fps_ = fps;
+    bitrate_ = bitrate;
+
+    captureQueue_.setBlocking(false);
+    yuvQueue_.setBlocking(false);
+    h264Queue_.setBlocking(false);
+
+    webcam_ = std::unique_ptr<WebcamCapture>(new WebcamCapture(0, width, height));
+    if (!webcam_->isOpened()) {
+        std::cerr << "Failed to open camera" << std::endl;
+        return false;
+    }
+
+    webcam_->startCapture();
+
+    converter_ = std::unique_ptr<YuvConverter>(new YuvConverter());
+    if (!converter_->init(width, height)) {
+        std::cerr << "Failed to initialize YUV converter" << std::endl;
+        return false;
+    }
+
+    encoder_ = std::unique_ptr<H264Encoder>(new H264Encoder());
+    if (!encoder_->init(width, height, fps, bitrate)) {
+        std::cerr << "Failed to initialize H264 encoder" << std::endl;
+        return false;
+    }
+
+    rtspServer_ = std::unique_ptr<RtspServer>(new RtspServer());
+    if (!rtspServer_->init(rtspPort_, encoder_->getSPS(), encoder_->getPPS())) {
+        std::cerr << "Failed to initialize RTSP server" << std::endl;
+        return false;
+    }
+
+    rtspServer_->setVideoSource(&h264Queue_);
+    rtspServer_->start();
+
+    running_ = true;
+
+    captureThread_ = std::thread(&VideoPipeline::captureLoop, this);
+    convertThread_ = std::thread(&VideoPipeline::convertLoop, this);
+    encodeThread_ = std::thread(&VideoPipeline::encodeLoop, this);
+
+    return true;
+}
+
+void VideoPipeline::stop() {
+    if (!running_) {
+        return;
+    }
+
+    running_ = false;
+
+    captureQueue_.setBlocking(false);
+    yuvQueue_.setBlocking(false);
+    h264Queue_.setBlocking(false);
+
+    if (captureThread_.joinable()) captureThread_.join();
+    if (convertThread_.joinable()) convertThread_.join();
+    if (encodeThread_.joinable()) encodeThread_.join();
+
+    if (webcam_) {
+        webcam_->stopCapture();
+    }
+
+    rtspServer_->stop();
+}
+
+void VideoPipeline::captureLoop() {
+    std::cout << "Capture thread started" << std::endl;
+
+    while (running_) {
+        WebcamFrame frame = webcam_->read();
+
+        if (frame.empty()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            continue;
+        }
+
+        captureQueue_.push(std::move(frame));
+        captureFpsCounter_++;
+    }
+
+    std::cout << "Capture thread stopped" << std::endl;
+}
+
+void VideoPipeline::convertLoop() {
+    std::cout << "Convert thread started" << std::endl;
+
+    while (running_) {
+        WebcamFrame frame;
+
+        if (!captureQueue_.pop(frame, 100)) {
+            continue;
+        }
+
+        std::vector<uint8_t> yuvData(YuvConverter::calculateI420Size(width_, height_));
+
+        bool success = false;
+        if (frame.isJpeg) {
+            success = converter_->convertJpegToI420(frame.data, frame.size, yuvData.data());
+        } else {
+            success = converter_->convertRgbToI420(frame.data, yuvData.data());
+        }
+
+        frame.release();
+
+        if (!success) {
+            continue;
+        }
+
+        yuvQueue_.push(std::move(yuvData));
+        convertFpsCounter_++;
+    }
+
+    std::cout << "Convert thread stopped" << std::endl;
+}
+
+void VideoPipeline::encodeLoop() {
+    std::cout << "Encode thread started" << std::endl;
+
+    while (running_) {
+        std::vector<uint8_t> yuvData;
+
+        if (!yuvQueue_.pop(yuvData, 100)) {
+            continue;
+        }
+
+        auto encoded = encoder_->encode(yuvData.data());
+        if (encoded.data) {
+            h264Queue_.push(encoded);
+            encodeFpsCounter_++;
+        }
+    }
+
+    std::cout << "Encode thread stopped" << std::endl;
+}
+
+VideoPipeline::Stats VideoPipeline::getStats() {
+    auto now = std::chrono::steady_clock::now();
+    auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - lastFpsTime_).count();
+
+    Stats stats = {};
+
+    if (elapsed > 0) {
+        stats.captureFps = static_cast<int>(captureFpsCounter_.load() / elapsed);
+        stats.convertFps = static_cast<int>(convertFpsCounter_.load() / elapsed);
+        stats.encodeFps = static_cast<int>(encodeFpsCounter_.load() / elapsed);
+        stats.streamFps = static_cast<int>(streamFpsCounter_.load() / elapsed);
+
+        captureFpsCounter_.store(0);
+        convertFpsCounter_.store(0);
+        encodeFpsCounter_.store(0);
+        streamFpsCounter_.store(0);
+        lastFpsTime_ = now;
+    }
+
+    stats.captureQueueSize = static_cast<int>(captureQueue_.size());
+    stats.yuvQueueSize = static_cast<int>(yuvQueue_.size());
+    stats.h264QueueSize = static_cast<int>(h264Queue_.size());
+
+    return stats;
+}

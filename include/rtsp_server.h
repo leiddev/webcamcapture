@@ -1,0 +1,100 @@
+#ifndef RTSP_SERVER_H
+#define RTSP_SERVER_H
+
+#include <string>
+#include <memory>
+#include <vector>
+#include <atomic>
+
+#include "BasicUsageEnvironment/BasicUsageEnvironment.hh"
+#include "liveMedia/liveMedia.hh"
+#include "liveMedia/StreamReplicator.hh"
+#include "groupsock/GroupsockHelper.hh"
+
+#include "h264_encoder.h"
+#include "frame_queue.h"
+
+class H264FramedSource : public FramedSource {
+public:
+    static H264FramedSource* createNew(UsageEnvironment& env,
+                                       FrameQueue<H264Encoder::EncodedFrame>* frameQueue);
+
+protected:
+    H264FramedSource(UsageEnvironment& env,
+                    FrameQueue<H264Encoder::EncodedFrame>* frameQueue);
+    virtual ~H264FramedSource();
+
+    virtual void doGetNextFrame();
+    virtual void doStopGettingFrames();
+
+private:
+    static void deliverFrame0(void* clientData);
+    void deliverFrame();
+
+    FrameQueue<H264Encoder::EncodedFrame>* frameQueue_;
+    H264Encoder::EncodedFrame currentFrame_;
+};
+
+class H264OnDemandServerMediaSubsession : public OnDemandServerMediaSubsession {
+public:
+    static H264OnDemandServerMediaSubsession* createNew(UsageEnvironment& env,
+                                                        StreamReplicator* replicator,
+                                                        int width, int height);
+
+protected:
+    H264OnDemandServerMediaSubsession(UsageEnvironment& env,
+                                      StreamReplicator* replicator,
+                                      int width, int height);
+    virtual ~H264OnDemandServerMediaSubsession();
+
+    virtual FramedSource* createNewStreamSource(unsigned clientSessionId, unsigned& estBitrate);
+    virtual RTPSink* createNewRTPSink(Groupsock* rtpGroupsock, unsigned char rtpPayloadTypeIfDynamic,
+                                       FramedSource* inputSource);
+
+private:
+    StreamReplicator* replicator_;
+    int width_;
+    int height_;
+};
+
+class RtspServer {
+public:
+    RtspServer();
+    ~RtspServer();
+
+    bool init(int port = 8554,
+              const std::vector<uint8_t>& sps = {},
+              const std::vector<uint8_t>& pps = {});
+
+    void setVideoSource(FrameQueue<H264Encoder::EncodedFrame>* queue);
+    void start();
+    void stop();
+    void run();
+
+    bool isRunning() const { return running_; }
+    int getPort() const { return rtspPort_; }
+
+private:
+    void cleanup();
+
+    BasicUsageEnvironment* env_;
+    RTSPServer* rtspServer_;
+    ServerMediaSession* session_;
+    H264FramedSource* videoSource_;
+    StreamReplicator* replicator_;
+    H264OnDemandServerMediaSubsession* subsession_;
+    H264VideoRTPSink* rtpSink_;
+
+    FrameQueue<H264Encoder::EncodedFrame>* frameQueue_;
+
+    int rtspPort_;
+    bool running_;
+    TaskScheduler* scheduler_;
+    std::atomic<bool> eventLoopRunning_;
+    EventLoopWatchVariable eventLoopWatchVariable_;
+
+    std::vector<uint8_t> sps_;
+    std::vector<uint8_t> pps_;
+};
+
+#endif // RTSP_SERVER_H
