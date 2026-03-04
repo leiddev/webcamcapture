@@ -222,8 +222,7 @@ bool V4L2Capture::retrieve(WebcamFrame& frame) {
     frame.height = height;
     frame.channels = 3;
     frame.isJpeg = isJpegData(buffer, v4l2Buf.bytesused);
-    frame.size = bufferSize;
-    frame.jpegSize = v4l2Buf.bytesused;
+    frame.size = v4l2Buf.bytesused;
 
     if (ioctl(fd, VIDIOC_QBUF, &v4l2Buf) < 0) {
         return false;
