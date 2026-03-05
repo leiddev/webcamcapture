@@ -22,6 +22,41 @@
 static bool g_isJpeg = false;
 static long g_actualSize = 0;
 
+static uint32_t pixelFormatToV4L2(V4L2Capture::PixelFormat fmt) {
+    switch (fmt) {
+        case V4L2Capture::PixelFormat::MJPG: return V4L2_PIX_FMT_MJPEG;
+        case V4L2Capture::PixelFormat::YUYV: return V4L2_PIX_FMT_YUYV;
+        case V4L2Capture::PixelFormat::NV12: return V4L2_PIX_FMT_NV12;
+        case V4L2Capture::PixelFormat::NV21: return V4L2_PIX_FMT_NV21;
+        case V4L2Capture::PixelFormat::H264: return V4L2_PIX_FMT_H264;
+        default: return V4L2_PIX_FMT_MJPEG;
+    }
+}
+
+static V4L2Capture::PixelFormat v4l2ToPixelFormat(uint32_t v4l2Fmt) {
+    switch (v4l2Fmt) {
+        case V4L2_PIX_FMT_MJPEG: return V4L2Capture::PixelFormat::MJPG;
+        case V4L2_PIX_FMT_JPEG: return V4L2Capture::PixelFormat::MJPG;
+        case V4L2_PIX_FMT_YUYV: return V4L2Capture::PixelFormat::YUYV;
+        case V4L2_PIX_FMT_UYVY: return V4L2Capture::PixelFormat::YUYV;
+        case V4L2_PIX_FMT_NV12: return V4L2Capture::PixelFormat::NV12;
+        case V4L2_PIX_FMT_NV21: return V4L2Capture::PixelFormat::NV21;
+        case V4L2_PIX_FMT_H264: return V4L2Capture::PixelFormat::H264;
+        default: return V4L2Capture::PixelFormat::UNKNOWN;
+    }
+}
+
+static const char* pixelFormatToString(V4L2Capture::PixelFormat fmt) {
+    switch (fmt) {
+        case V4L2Capture::PixelFormat::MJPG: return "MJPG";
+        case V4L2Capture::PixelFormat::YUYV: return "YUYV";
+        case V4L2Capture::PixelFormat::NV12: return "NV12";
+        case V4L2Capture::PixelFormat::NV21: return "NV21";
+        case V4L2Capture::PixelFormat::H264: return "H264";
+        default: return "UNKNOWN";
+    }
+}
+
 static bool isJpegData(uint8_t* data, long size) {
     if (size < 2) return false;
     return data[0] == 0xFF && data[1] == 0xD8;
@@ -42,8 +77,9 @@ int V4L2Capture::xioctl(int req, void* arg) const {
     return ret;
 }
 
-V4L2Capture::V4L2Capture(int deviceIndex, int width, int height)
-    : WebcamCaptureImpl(width, height), fd(-1), n_buffers(0), current_buffer_index(-1), isStreaming(false) {
+V4L2Capture::V4L2Capture(int deviceIndex, int width, int height, PixelFormat format)
+    : WebcamCaptureImpl(width, height), fd(-1), n_buffers(0), current_buffer_index(-1),
+      isStreaming(false), pixelFormat(format), useMplane(false) {
     memset(buffers, 0, sizeof(buffers));
     open(deviceIndex);
 }
@@ -59,20 +95,25 @@ bool V4L2Capture::open(int deviceIndex) {
 
 void V4L2Capture::release() {
     stopStreaming();
-
-    for (int i = 0; i < n_buffers; ++i) {
-        if (buffers[i].start && buffers[i].start != MAP_FAILED) {
-            munmap(buffers[i].start, buffers[i].length);
-            buffers[i].start = nullptr;
-        }
-    }
-    n_buffers = 0;
-    current_buffer_index = -1;
+    cleanupBuffers();
 
     if (fd >= 0) {
         close(fd);
         fd = -1;
     }
+}
+
+void V4L2Capture::cleanupBuffers() {
+    for (int i = 0; i < n_buffers; ++i) {
+        for (int p = 0; p < MAX_PLANES; ++p) {
+            if (buffers[i].start[p] && buffers[i].start[p] != MAP_FAILED) {
+                munmap(buffers[i].start[p], buffers[i].length[p]);
+                buffers[i].start[p] = nullptr;
+            }
+        }
+    }
+    n_buffers = 0;
+    current_buffer_index = -1;
 }
 
 bool V4L2Capture::initDevice(int deviceIndex) {
@@ -93,7 +134,7 @@ bool V4L2Capture::initDevice(int deviceIndex) {
         return false;
     }
 
-    if (!(cap.capabilities & V4L2_CAP_VIDEO_CAPTURE)) {
+    if (!(cap.capabilities & V4L2_CAP_VIDEO_CAPTURE) && !(cap.capabilities & V4L2_CAP_VIDEO_CAPTURE_MPLANE)) {
         std::cerr << "Device does not support video capture" << std::endl;
         return false;
     }
@@ -103,20 +144,88 @@ bool V4L2Capture::initDevice(int deviceIndex) {
         return false;
     }
 
-    memset(&v4l2Format, 0, sizeof(v4l2Format));
-    v4l2Format.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    useMplane = (cap.capabilities & V4L2_CAP_VIDEO_CAPTURE_MPLANE) != 0;
 
-    if (xioctl(VIDIOC_G_FMT, &v4l2Format) < 0) {
-        std::cerr << "VIDIOC_G_FMT failed" << std::endl;
+    if (!configureFormat(width, height, pixelFormat)) {
         return false;
     }
 
-    configureFormat(width, height);
+    return setupBuffers();
+}
+
+bool V4L2Capture::configureFormat(int w, int h, PixelFormat format) {
+    uint32_t v4l2FormatType = useMplane ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE : V4L2_BUF_TYPE_VIDEO_CAPTURE;
+
+    memset(&v4l2Format, 0, sizeof(v4l2Format));
+    v4l2Format.type = v4l2FormatType;
+
+    if (useMplane) {
+        v4l2Format.fmt.pix_mp.width = w;
+        v4l2Format.fmt.pix_mp.height = h;
+        v4l2Format.fmt.pix_mp.pixelformat = pixelFormatToV4L2(format);
+        v4l2Format.fmt.pix_mp.field = V4L2_FIELD_NONE;
+    } else {
+        v4l2Format.fmt.pix.width = w;
+        v4l2Format.fmt.pix.height = h;
+        v4l2Format.fmt.pix.pixelformat = pixelFormatToV4L2(format);
+        v4l2Format.fmt.pix.field = V4L2_FIELD_NONE;
+    }
+
+    if (xioctl(VIDIOC_S_FMT, &v4l2Format) < 0) {
+        std::cerr << "VIDIOC_S_FMT failed" << std::endl;
+        return false;
+    }
+
+    if (xioctl(VIDIOC_G_FMT, &v4l2Format) < 0) {
+        return false;
+    }
+
+    if (useMplane) {
+        width = v4l2Format.fmt.pix_mp.width;
+        height = v4l2Format.fmt.pix_mp.height;
+        pixelFormat = v4l2ToPixelFormat(v4l2Format.fmt.pix_mp.pixelformat);
+    } else {
+        width = v4l2Format.fmt.pix.width;
+        height = v4l2Format.fmt.pix.height;
+        pixelFormat = v4l2ToPixelFormat(v4l2Format.fmt.pix.pixelformat);
+    }
+    return true;
+}
+
+bool V4L2Capture::startStreaming() {
+    if (isStreaming) return true;
+
+    enum v4l2_buf_type type = useMplane ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE : V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    if (xioctl(VIDIOC_STREAMON, &type) < 0) {
+        std::cerr << "VIDIOC_STREAMON failed" << std::endl;
+        return false;
+    }
+
+    isStreaming = true;
+    return true;
+}
+
+bool V4L2Capture::stopStreaming() {
+    if (!isStreaming) return true;
+
+    enum v4l2_buf_type type = useMplane ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE : V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    if (xioctl(VIDIOC_STREAMOFF, &type) < 0) {
+        return false;
+    }
+
+    isStreaming = false;
+    return true;
+}
+
+bool V4L2Capture::setupBuffers() {
+    cleanupBuffers();
+
+    uint32_t bufType = useMplane ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE : V4L2_BUF_TYPE_VIDEO_CAPTURE;
 
     struct v4l2_requestbuffers req;
     memset(&req, 0, sizeof(req));
     req.count = MAX_N_BUFFERS;
-    req.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    req.type = bufType;
     req.memory = V4L2_MEMORY_MMAP;
 
     if (xioctl(VIDIOC_REQBUFS, &req) < 0) {
@@ -134,78 +243,61 @@ bool V4L2Capture::initDevice(int deviceIndex) {
     for (int i = 0; i < n_buffers; ++i) {
         struct v4l2_buffer buf;
         memset(&buf, 0, sizeof(buf));
-        buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        buf.type = bufType;
         buf.memory = V4L2_MEMORY_MMAP;
         buf.index = i;
 
+        if (useMplane) {
+            buf.length = MAX_PLANES;
+            buf.m.planes = new struct v4l2_plane[MAX_PLANES];
+            memset(buf.m.planes, 0, sizeof(struct v4l2_plane) * MAX_PLANES);
+        }
+
         if (xioctl(VIDIOC_QUERYBUF, &buf) < 0) {
             std::cerr << "VIDIOC_QUERYBUF failed for buffer " << i << std::endl;
+            if (useMplane) delete[] buf.m.planes;
             return false;
         }
 
-        buffers[i].length = buf.length;
-        buffers[i].bytesused = 0;
-        buffers[i].start = mmap(nullptr, buf.length, PROT_READ | PROT_WRITE,
-                               MAP_SHARED, fd, buf.m.offset);
-        if (buffers[i].start == MAP_FAILED) {
-            std::cerr << "mmap failed for buffer " << i << std::endl;
-            buffers[i].start = nullptr;
-            return false;
+        if (useMplane) {
+            int numPlanes = v4l2Format.fmt.pix_mp.num_planes;
+            if (numPlanes == 0) numPlanes = 1;
+            buffers[i].num_planes = numPlanes;
+            for (int p = 0; p < numPlanes; ++p) {
+                buffers[i].length[p] = buf.m.planes[p].length;
+                buffers[i].start[p] = mmap(nullptr, buf.m.planes[p].length,
+                                           PROT_READ | PROT_WRITE, MAP_SHARED,
+                                           fd, buf.m.planes[p].m.mem_offset);
+                if (buffers[i].start[p] == MAP_FAILED) {
+                    std::cerr << "mmap failed for buffer " << i << " plane " << p << std::endl;
+                    buffers[i].start[p] = nullptr;
+                    if (useMplane) delete[] buf.m.planes;
+                    return false;
+                }
+            }
+            buffers[i].bytesused = 0;
+        } else {
+            buffers[i].num_planes = 1;
+            buffers[i].length[0] = buf.length;
+            buffers[i].bytesused = 0;
+            buffers[i].start[0] = mmap(nullptr, buf.length, PROT_READ | PROT_WRITE,
+                                       MAP_SHARED, fd, buf.m.offset);
+            if (buffers[i].start[0] == MAP_FAILED) {
+                std::cerr << "mmap failed for buffer " << i << std::endl;
+                buffers[i].start[0] = nullptr;
+                return false;
+            }
         }
 
         if (xioctl(VIDIOC_QBUF, &buf) < 0) {
             std::cerr << "VIDIOC_QBUF failed for buffer " << i << std::endl;
+            if (useMplane) delete[] buf.m.planes;
             return false;
         }
+
+        if (useMplane) delete[] buf.m.planes;
     }
 
-    return true;
-}
-
-bool V4L2Capture::configureFormat(int w, int h) {
-    memset(&v4l2Format, 0, sizeof(v4l2Format));
-    v4l2Format.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    v4l2Format.fmt.pix.width = w;
-    v4l2Format.fmt.pix.height = h;
-    v4l2Format.fmt.pix.pixelformat = V4L2_PIX_FMT_MJPEG;
-    v4l2Format.fmt.pix.field = V4L2_FIELD_NONE;
-
-    if (xioctl(VIDIOC_S_FMT, &v4l2Format) < 0) {
-        std::cerr << "VIDIOC_S_FMT failed" << std::endl;
-        return false;
-    }
-
-    if (xioctl(VIDIOC_G_FMT, &v4l2Format) < 0) {
-        return false;
-    }
-
-    width = v4l2Format.fmt.pix.width;
-    height = v4l2Format.fmt.pix.height;
-    return true;
-}
-
-bool V4L2Capture::startStreaming() {
-    if (isStreaming) return true;
-
-    enum v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    if (xioctl(VIDIOC_STREAMON, &type) < 0) {
-        std::cerr << "VIDIOC_STREAMON failed" << std::endl;
-        return false;
-    }
-
-    isStreaming = true;
-    return true;
-}
-
-bool V4L2Capture::stopStreaming() {
-    if (!isStreaming) return true;
-
-    enum v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    if (xioctl(VIDIOC_STREAMOFF, &type) < 0) {
-        return false;
-    }
-
-    isStreaming = false;
     return true;
 }
 
@@ -233,24 +325,37 @@ bool V4L2Capture::grab() {
 
     struct v4l2_buffer buf;
     memset(&buf, 0, sizeof(buf));
-    buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    buf.type = useMplane ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE : V4L2_BUF_TYPE_VIDEO_CAPTURE;
     buf.memory = V4L2_MEMORY_MMAP;
+
+    if (useMplane) {
+        buf.length = MAX_PLANES;
+        buf.m.planes = new struct v4l2_plane[MAX_PLANES];
+        memset(buf.m.planes, 0, sizeof(struct v4l2_plane) * MAX_PLANES);
+    }
 
     if (xioctl(VIDIOC_DQBUF, &buf) < 0) {
         if (errno != EAGAIN) {
             std::cerr << "VIDIOC_DQBUF failed" << std::endl;
         }
+        if (useMplane) delete[] buf.m.planes;
         return false;
     }
 
     if (buf.index >= n_buffers) {
         std::cerr << "buffer index out of bounds" << std::endl;
+        if (useMplane) delete[] buf.m.planes;
         return false;
     }
 
     current_buffer_index = buf.index;
-    buffers[buf.index].bytesused = buf.bytesused;
+    if (useMplane) {
+        buffers[buf.index].bytesused = buf.m.planes[0].bytesused;
+    } else {
+        buffers[buf.index].bytesused = buf.bytesused;
+    }
 
+    if (useMplane) delete[] buf.m.planes;
     return true;
 }
 
@@ -261,23 +366,31 @@ bool V4L2Capture::retrieve(WebcamFrame& frame) {
     if (buf.bytesused == 0) return false;
 
     frame.data = new uint8_t[buf.bytesused];
-    memcpy(frame.data, buf.start, buf.bytesused);
+    memcpy(frame.data, buf.start[0], buf.bytesused);
     frame.width = width;
     frame.height = height;
     frame.channels = 3;
-    frame.isJpeg = isJpegData((uint8_t*)buf.start, buf.bytesused);
+    frame.isJpeg = isJpegData((uint8_t*)buf.start[0], buf.bytesused);
     frame.size = buf.bytesused;
 
     struct v4l2_buffer qbuf;
     memset(&qbuf, 0, sizeof(qbuf));
-    qbuf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    qbuf.type = useMplane ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE : V4L2_BUF_TYPE_VIDEO_CAPTURE;
     qbuf.memory = V4L2_MEMORY_MMAP;
     qbuf.index = current_buffer_index;
 
+    if (useMplane) {
+        qbuf.length = MAX_PLANES;
+        qbuf.m.planes = new struct v4l2_plane[MAX_PLANES];
+        memset(qbuf.m.planes, 0, sizeof(struct v4l2_plane) * MAX_PLANES);
+    }
+
     if (xioctl(VIDIOC_QBUF, &qbuf) < 0) {
+        if (useMplane) delete[] qbuf.m.planes;
         return false;
     }
 
+    if (useMplane) delete[] qbuf.m.planes;
     current_buffer_index = -1;
     return true;
 }
@@ -297,10 +410,12 @@ double V4L2Capture::get(int propId) const {
             return width;
         case CAP_PROP_FRAME_HEIGHT:
             return height;
+        case CAP_PROP_FORMAT:
+            return static_cast<int>(pixelFormat);
         case CAP_PROP_FPS: {
             struct v4l2_streamparm parm;
             memset(&parm, 0, sizeof(parm));
-            parm.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+            parm.type = useMplane ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE : V4L2_BUF_TYPE_VIDEO_CAPTURE;
             if (xioctl(VIDIOC_G_PARM, &parm) >= 0) {
                 if (parm.parm.capture.timeperframe.numerator > 0) {
                     return (double)parm.parm.capture.timeperframe.denominator /
@@ -319,13 +434,15 @@ bool V4L2Capture::set(int propId, double value) {
 
     switch (propId) {
         case CAP_PROP_FRAME_WIDTH:
-            return configureFormat((int)value, height);
+            return configureFormat((int)value, height, pixelFormat);
         case CAP_PROP_FRAME_HEIGHT:
-            return configureFormat(width, (int)value);
+            return configureFormat(width, (int)value, pixelFormat);
+        case CAP_PROP_FORMAT:
+            return setFormat(static_cast<PixelFormat>((int)value));
         case CAP_PROP_FPS: {
             struct v4l2_streamparm parm;
             memset(&parm, 0, sizeof(parm));
-            parm.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+            parm.type = useMplane ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE : V4L2_BUF_TYPE_VIDEO_CAPTURE;
             parm.parm.capture.timeperframe.numerator = 1;
             parm.parm.capture.timeperframe.denominator = (int)value;
             return xioctl(VIDIOC_S_PARM, &parm) >= 0;
@@ -335,11 +452,25 @@ bool V4L2Capture::set(int propId, double value) {
     }
 }
 
+bool V4L2Capture::setFormat(PixelFormat format) {
+    if (fd < 0) return false;
+
+    stopStreaming();
+    cleanupBuffers();
+
+    if (!configureFormat(width, height, format)) {
+        return false;
+    }
+
+    return setupBuffers();
+}
+
 void V4L2Capture::printInfo() const {
     std::cout << "V4L2 Camera Info:" << std::endl;
     std::cout << "  Device: " << devicePath << std::endl;
     std::cout << "  Resolution: " << width << "x" << height << std::endl;
-    std::cout << "  Format: MJPG" << std::endl;
+    std::cout << "  Format: " << pixelFormatToString(pixelFormat) << std::endl;
+    std::cout << "  Mode: " << (useMplane ? "MPLANE" : "PLANE") << std::endl;
 }
 
 int V4L2Capture::getDeviceCount() {
@@ -352,7 +483,7 @@ int V4L2Capture::getDeviceCount() {
         if (fd >= 0) {
             struct v4l2_capability cap;
             if (ioctl(fd, VIDIOC_QUERYCAP, &cap) >= 0) {
-                if (cap.capabilities & V4L2_CAP_VIDEO_CAPTURE) {
+                if (cap.capabilities & V4L2_CAP_VIDEO_CAPTURE || cap.capabilities & V4L2_CAP_VIDEO_CAPTURE_MPLANE) {
                     count++;
                 }
             }
@@ -372,7 +503,7 @@ bool V4L2Capture::getDeviceInfo(int index, std::string& name, std::string& path)
         if (fd >= 0) {
             struct v4l2_capability cap;
             if (ioctl(fd, VIDIOC_QUERYCAP, &cap) >= 0) {
-                if (cap.capabilities & V4L2_CAP_VIDEO_CAPTURE) {
+                if (cap.capabilities & V4L2_CAP_VIDEO_CAPTURE || cap.capabilities & V4L2_CAP_VIDEO_CAPTURE_MPLANE) {
                     if (count == index) {
                         name = (const char*)cap.card;
                         path = devPath;
@@ -386,6 +517,51 @@ bool V4L2Capture::getDeviceInfo(int index, std::string& name, std::string& path)
         }
     }
     return false;
+}
+
+std::vector<V4L2Capture::PixelFormat> V4L2Capture::getSupportedFormats(int deviceIndex) {
+    std::vector<PixelFormat> formats;
+    char devPath[32];
+    snprintf(devPath, sizeof(devPath), "/dev/video%d", deviceIndex);
+
+    int fd = ::open(devPath, O_RDONLY | O_NONBLOCK);
+    if (fd < 0) {
+        return formats;
+    }
+
+    struct v4l2_fmtdesc fmtdesc;
+    memset(&fmtdesc, 0, sizeof(fmtdesc));
+    fmtdesc.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+
+    while (ioctl(fd, VIDIOC_ENUM_FMT, &fmtdesc) >= 0) {
+        PixelFormat fmt = v4l2ToPixelFormat(fmtdesc.pixelformat);
+        if (fmt != PixelFormat::UNKNOWN) {
+            formats.push_back(fmt);
+        }
+        fmtdesc.index++;
+    }
+
+    fmtdesc.type = V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE;
+    fmtdesc.index = 0;
+    while (ioctl(fd, VIDIOC_ENUM_FMT, &fmtdesc) >= 0) {
+        PixelFormat fmt = v4l2ToPixelFormat(fmtdesc.pixelformat);
+        if (fmt != PixelFormat::UNKNOWN) {
+            bool found = false;
+            for (const auto& f : formats) {
+                if (f == fmt) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                formats.push_back(fmt);
+            }
+        }
+        fmtdesc.index++;
+    }
+
+    close(fd);
+    return formats;
 }
 
 #endif // PLATFORM_LINUX
