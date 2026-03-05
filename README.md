@@ -1,58 +1,131 @@
 # Webcam Capture Program
 
-## 功能
-- 实时捕获摄像头图像
-- 保存JPEG格式图片
-- 跨平台支持（Windows/Linux）
-- **不依赖OpenCV**
- 
-## 依赖
+A cross-platform webcam capture application with real-time video processing pipeline and RTSP streaming support.
+
+## Features
+
+- **Real-time webcam capture** - Windows (VFW) and Linux (V4L2) support
+- **JPEG image capture** - Save snapshots manually or automatically
+- **H.264 encoding** - Hardware-accelerated video encoding using x264
+- **YUV color space conversion** - Fast I420 conversion using libyuv
+- **RTSP streaming** - Built-in RTSP server for live video streaming
+- **Multi-threaded pipeline** - Optimized processing with separate capture, conversion, and encoding threads
+- **Zero-copy mode** - Optional zero-copy memory optimization for better performance
+- **No OpenCV dependency** - Lightweight implementation using native APIs
+
+## Dependencies
+
 - CMake 3.10+
-- C++14 及以上编译器
-- 支持 VFW（Windows）或 V4L2（Linux）的摄像头驱动
+- C++14 compatible compiler
+- Windows: Visual Studio 2019+ with Windows SDK (VFW)
+- Linux: V4L2 development libraries
 
-本项目已在 `3rdparty/libjpeg-turbo/` 中集成 **libjpeg‑turbo** 源码，根目录的 `CMakeLists.txt` 通过 `ExternalProject_Add` 自动构建并安装，无需在系统中单独安装 libjpeg 或 libjpeg‑turbo。
+All third-party dependencies are integrated in `3rdparty/` and built automatically via CMake ExternalProject:
 
-## Windows 编译步骤
+| Library | Purpose |
+|---------|---------|
+| libjpeg-turbo | JPEG encoding/decoding |
+| libyuv | YUV color space conversion |
+| x264 | H.264 video encoding |
+| live555 | RTSP streaming server |
+
+## Building
+
+### Windows
+
 ```bash
-mkdir build && cd build
+mkdir build
+cd build
 cmake .. -G "Visual Studio 17 2022" -A x64
 cmake --build . --config Release
 ```
 
-## Linux 编译步骤
+### Linux
+
 ```bash
-sudo apt-get install cmake g++
-mkdir build && cd build
+mkdir build
+cd build
 cmake ..
 make
 ```
 
-## 使用方法
-- `s` 键：保存当前帧为JPEG
-- `q` 键：退出程序
-- 程序会自动每30帧保存一次图片
+## Usage
 
-## 输出文件
-- 手动保存: snapshot_时间戳.jpg
-- 自动保存: auto_capture_时间戳.jpg
+### Controls
 
-## 架构设计
+| Key | Action |
+|-----|--------|
+| `s` | Save current frame as JPEG |
+| `q` | Quit program |
+
+### Automatic Features
+
+- Auto-capture: Saves image every 30 frames
+- RTSP streaming: Available on configurable port (default 8554)
+
+### Output Files
+
+- Manual capture: `snapshot_<timestamp>.jpg`
+- Auto capture: `auto_capture_<timestamp>.jpg`
+
+### Program Arguments
+
+```
+webcam_capture [width height fps bitrate rtsp_port]
+```
+
+Default values: 1280x720, 30fps, 2Mbps, port 8554
+
+### RTSP URL
+
+```
+rtsp://<server-ip>:8554/live
+```
+
+## Architecture
+
 ```
 camera/
-├── CMakeLists.txt
-├── main.cpp
+├── CMakeLists.txt              # Main build configuration
+├── main.cpp                    # Application entry point
 ├── 3rdparty/
-│   └── libjpeg-turbo/        # 内置 libjpeg-turbo 源码（由 CMake 自动构建）
+│   ├── libjpeg.cmake          # libjpeg-turbo integration
+│   ├── libyuv.cmake           # libyuv integration
+│   ├── x264.cmake             # x264 integration
+│   ├── live555.cmake           # live555 integration
+│   ├── libjpeg/               # libjpeg-turbo source
+│   ├── libyuv/                # libyuv source
+│   ├── x264/                  # x264 source
+│   └── live555/               # live555 source
 ├── include/
-│   ├── webcam_interface.h   # 抽象接口
-│   ├── webcam_factory.h     # 工厂类
-│   ├── vfw_capture.h        # Windows VFW
-│   ├── v4l2_capture.h       # Linux V4L2
-│   └── jpeg_helper.h        # JPEG编码
+│   ├── webcam_interface.h     # Capture interface abstraction
+│   ├── webcam_factory.h       # Factory for platform-specific capture
+│   ├── vfw_capture.h          # Windows VFW implementation
+│   ├── v4l2_capture.h         # Linux V4L2 implementation
+│   ├── jpeg_helper.h          # JPEG encoding utilities
+│   ├── pipeline.h             # Video processing pipeline
+│   ├── frame_queue.h          # Thread-safe frame queue
+│   ├── yuv_converter.h        # YUV conversion
+│   ├── h264_encoder.h          # H.264 encoding
+│   └── rtsp_server.h           # RTSP streaming server
 └── src/
     ├── webcam_interface.cpp
     ├── webcam_factory.cpp
-    ├── vfw_capture.cpp      # Windows VFW
-    └── v4l2_capture.cpp     # Linux V4L2
+    ├── vfw_capture.cpp         # Windows VFW implementation
+    ├── v4l2_capture.cpp        # Linux V4L2 implementation
+    ├── pipeline.cpp            # Pipeline implementation
+    ├── yuv_converter.cpp
+    ├── h264_encoder.cpp
+    └── rtsp_server.cpp         # RTSP server implementation
 ```
+
+## Pipeline Flow
+
+```
+Webcam → FrameQueue → YUV Converter → FrameQueue → H.264 Encoder → FrameQueue → RTSP Server → Network
+         (capture)              (convert)               (encode)              (stream)
+```
+
+## License
+
+This project is for educational and personal use.
