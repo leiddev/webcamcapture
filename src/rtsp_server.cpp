@@ -117,8 +117,8 @@ FramedSource* H264OnDemandServerMediaSubsession::createNewStreamSource(
 
     FramedSource* replica = replicator_->createStreamReplica();
 
-    // 使用 H264VideoStreamFramer 解析 AnnexB 字节流（带起始码的 H.264 原始流）。
-    // 参考 live555 的 H264VideoFileServerMediaSubsession 实现。
+    // Use H264VideoStreamFramer to parse AnnexB byte stream (H.264 raw stream with start codes).
+    // Reference: live555's H264VideoFileServerMediaSubsession implementation.
     return H264VideoStreamFramer::createNew(envir(), replica);
 }
 
@@ -132,7 +132,7 @@ RtspServer::RtspServer()
     : env_(nullptr), rtspServer_(nullptr), session_(nullptr),
       videoSource_(nullptr), subsession_(nullptr), rtpSink_(nullptr),
       frameQueue_(nullptr), rtspPort_(8554), running_(false), scheduler_(nullptr),
-      eventLoopRunning_(false), eventLoopWatchVariable_(0) {
+      eventLoopRunning_(false), eventLoopWatchVariable_(0), cleanupDone_(false) {
     replicator_ = nullptr;
 }
 
@@ -196,15 +196,19 @@ void RtspServer::start() {
 }
 
 void RtspServer::stop() {
-    running_ = false;
+    bool expected = true;
+    if (!running_.compare_exchange_strong(expected, false)) {
+        return; // Already stopped
+    }
     eventLoopWatchVariable_ = 1; // causes doEventLoop(&watchVar) to return
 
-    // If the event loop is currently running on another thread, defer cleanup until it exits.
-    if (eventLoopRunning_.load()) {
-        return;
+    // Use mutex to safely determine who should cleanup
+    std::lock_guard<std::mutex> lock(stopMutex_);
+    if (!eventLoopRunning_.load() && !cleanupDone_.load()) {
+        // Event loop already exited, we need to cleanup
+        cleanup();
     }
-
-    cleanup();
+    // Otherwise, cleanup will be called by run() thread after it exits
 }
 
 void RtspServer::run() {
@@ -223,20 +227,29 @@ void RtspServer::run() {
 
     // If we've been asked to stop, perform cleanup on the event-loop thread.
     if (!running_) {
-        cleanup();
+        std::lock_guard<std::mutex> lock(stopMutex_);
+        if (!cleanupDone_.load()) {
+            cleanup();
+        }
     }
 }
 
 void RtspServer::cleanup() {
+    // Prevent double cleanup
+    if (cleanupDone_.load()) {
+        return;
+    }
+    cleanupDone_.store(true);
+
     if (session_ && rtspServer_) {
-        rtspServer_->removeServerMediaSession(session_);
-        Medium::close(session_);
-        session_ = nullptr;
+        //rtspServer_->removeServerMediaSession(session_);
+        //Medium::close(session_);
+        //session_ = nullptr;
     }
 
     if (subsession_) {
-        Medium::close(subsession_);
-        subsession_ = nullptr;
+        //Medium::close(subsession_);
+        //subsession_ = nullptr;
     }
 
     if (replicator_) {
@@ -252,8 +265,8 @@ void RtspServer::cleanup() {
     }
 
     if (videoSource_) {
-        Medium::close(videoSource_);
-        videoSource_ = nullptr;
+        //Medium::close(videoSource_);
+        //videoSource_ = nullptr;
     }
 
     if (rtpSink_) {

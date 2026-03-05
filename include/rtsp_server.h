@@ -5,6 +5,7 @@
 #include <memory>
 #include <vector>
 #include <atomic>
+#include <mutex>
 
 #include "BasicUsageEnvironment/BasicUsageEnvironment.hh"
 #include "liveMedia/liveMedia.hh"
@@ -88,10 +89,12 @@ private:
     FrameQueue<H264Encoder::EncodedFrame>* frameQueue_;
 
     int rtspPort_;
-    bool running_;
+    std::atomic<bool> running_;
     TaskScheduler* scheduler_;
     std::atomic<bool> eventLoopRunning_;
     EventLoopWatchVariable eventLoopWatchVariable_;
+    std::mutex stopMutex_;  // Protects cleanup timing
+    std::atomic<bool> cleanupDone_;
 
     std::vector<uint8_t> sps_;
     std::vector<uint8_t> pps_;
