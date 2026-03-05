@@ -3,6 +3,8 @@
 #include <cstring>
 #include <iostream>
 
+#define USE_ZERO_COPY
+
 H264Encoder::H264Encoder()
     : encoder_(nullptr), width_(0), height_(0), fps_(30), bitrate_(2000000),
       initialized_(false), frameCount_(0), forceKeyFrame_(false) {
@@ -44,8 +46,8 @@ bool H264Encoder::init(int width, int height, int fps, int bitrate) {
     param_.b_intra_refresh = 1;
     param_.i_frame_total = 0;
 
-    // 输出 AnnexB 格式（带 0x00000001 起始码）的 H.264 字节流，方便直接喂给 live555 的
-    // H264VideoStreamFramer 解析。
+    // Output AnnexB format (with 0x00000001 start code) H.264 byte stream,
+    // convenient for feeding directly to live555's H264VideoStreamFramer for parsing.
     param_.b_annexb = 1;
 
     param_.i_bframe = 0;
@@ -70,7 +72,12 @@ bool H264Encoder::init(int width, int height, int fps, int bitrate) {
         return false;
     }
 
+#ifdef USE_ZERO_COPY
+    x264_picture_init(&picIn_);
+    picIn_.img.i_csp = X264_CSP_I420;
+#else
     x264_picture_alloc(&picIn_, X264_CSP_I420, width, height);
+#endif
     
     initialized_ = true;
     frameCount_ = 0;
@@ -95,8 +102,14 @@ void H264Encoder::close() {
         x264_encoder_close(encoder_);
         encoder_ = nullptr;
     }
-    x264_picture_clean(&picIn_);
-    initialized_ = false;
+    if (initialized_) {
+#ifdef USE_ZERO_COPY
+        memset(&picIn_, 0, sizeof(picIn_));
+#else
+        x264_picture_clean(&picIn_);
+#endif
+        initialized_ = false;
+    }
 }
 
 bool H264Encoder::extractSPS_PPS(x264_nal_t* nals, int nalCount) {
@@ -119,9 +132,22 @@ H264Encoder::EncodedFrame H264Encoder::encode(const uint8_t* i420Data) {
         return frame;
     }
 
+#ifdef USE_ZERO_COPY
+    // Y plane
     picIn_.img.plane[0] = const_cast<uint8_t*>(i420Data);
+    // U plane (I420: plane 1)
     picIn_.img.plane[1] = const_cast<uint8_t*>(i420Data + width_ * height_);
+    // V plane (I420: plane 2)
     picIn_.img.plane[2] = const_cast<uint8_t*>(i420Data + width_ * height_ * 5 / 4);
+#else    
+    // Y plane
+    memcpy(picIn_.img.plane[0], i420Data, width_ * height_);
+    // U plane (I420: plane 1)
+    memcpy(picIn_.img.plane[1], i420Data + width_ * height_, width_ * height_ / 4);
+    // V plane (I420: plane 2)
+    memcpy(picIn_.img.plane[2], i420Data + width_ * height_ * 5 / 4, width_ * height_ / 4);
+#endif
+
     picIn_.img.i_stride[0] = width_;
     picIn_.img.i_stride[1] = width_ / 2;
     picIn_.img.i_stride[2] = width_ / 2;
