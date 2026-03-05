@@ -33,20 +33,28 @@ public:
   static bool getDeviceInfo(int index, std::string& name, std::string& path);
 
 private:
+  static const int MAX_N_BUFFERS = 4;
+
+  struct Buffer {
+    void* start;
+    size_t length;
+    size_t bytesused;
+  };
+
   int fd;
-  uint8_t* buffer;
-  size_t bufferSize;
+  Buffer buffers[MAX_N_BUFFERS];
+  int n_buffers;
+  int current_buffer_index;
   struct v4l2_buffer v4l2Buf;
   struct v4l2_format v4l2Format;
   bool isStreaming;
   std::string devicePath;
 
   bool initDevice(int deviceIndex);
-  void cleanup();
   bool configureFormat(int width, int height);
   bool startStreaming();
   bool stopStreaming();
-  bool processCapture();
+  int xioctl(int req, void* arg) const;
 };
 
 #endif // PLATFORM_LINUX

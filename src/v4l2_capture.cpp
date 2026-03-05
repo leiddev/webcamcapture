@@ -5,6 +5,8 @@
 #include <sys/ioctl.h>
 #include <sys/mman.h>
 #include <sys/time.h>
+#include <sys/poll.h>
+#include <time.h>
 #include <linux/videodev2.h>
 #include <errno.h>
 #include <string.h>
@@ -25,8 +27,24 @@ static bool isJpegData(uint8_t* data, long size) {
     return data[0] == 0xFF && data[1] == 0xD8;
 }
 
-V4L2Capture::V4L2Capture(int deviceIndex, int width, int height) 
-    : WebcamCaptureImpl(width, height), fd(-1), buffer(nullptr), bufferSize(0), isStreaming(false) {
+int V4L2Capture::xioctl(int req, void* arg) const {
+    struct timespec poll_time;
+    int ret;
+
+    while ((ret = ioctl(fd, req, arg))) {
+        if (ret == -1 && (EINTR != errno && EAGAIN != errno)) {
+            break;
+        }
+        poll_time.tv_sec = 0;
+        poll_time.tv_nsec = 10000000;
+        nanosleep(&poll_time, NULL);
+    }
+    return ret;
+}
+
+V4L2Capture::V4L2Capture(int deviceIndex, int width, int height)
+    : WebcamCaptureImpl(width, height), fd(-1), n_buffers(0), current_buffer_index(-1), isStreaming(false) {
+    memset(buffers, 0, sizeof(buffers));
     open(deviceIndex);
 }
 
@@ -42,10 +60,14 @@ bool V4L2Capture::open(int deviceIndex) {
 void V4L2Capture::release() {
     stopStreaming();
 
-    if (buffer) {
-        munmap(buffer, bufferSize);
-        buffer = nullptr;
+    for (int i = 0; i < n_buffers; ++i) {
+        if (buffers[i].start && buffers[i].start != MAP_FAILED) {
+            munmap(buffers[i].start, buffers[i].length);
+            buffers[i].start = nullptr;
+        }
     }
+    n_buffers = 0;
+    current_buffer_index = -1;
 
     if (fd >= 0) {
         close(fd);
@@ -66,7 +88,7 @@ bool V4L2Capture::initDevice(int deviceIndex) {
     devicePath = devPath;
 
     struct v4l2_capability cap;
-    if (ioctl(fd, VIDIOC_QUERYCAP, &cap) < 0) {
+    if (xioctl(VIDIOC_QUERYCAP, &cap) < 0) {
         std::cerr << "VIDIOC_QUERYCAP failed" << std::endl;
         return false;
     }
@@ -84,7 +106,7 @@ bool V4L2Capture::initDevice(int deviceIndex) {
     memset(&v4l2Format, 0, sizeof(v4l2Format));
     v4l2Format.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
 
-    if (ioctl(fd, VIDIOC_G_FMT, &v4l2Format) < 0) {
+    if (xioctl(VIDIOC_G_FMT, &v4l2Format) < 0) {
         std::cerr << "VIDIOC_G_FMT failed" << std::endl;
         return false;
     }
@@ -93,34 +115,49 @@ bool V4L2Capture::initDevice(int deviceIndex) {
 
     struct v4l2_requestbuffers req;
     memset(&req, 0, sizeof(req));
-    req.count = 1;
+    req.count = MAX_N_BUFFERS;
     req.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
     req.memory = V4L2_MEMORY_MMAP;
 
-    if (ioctl(fd, VIDIOC_REQBUFS, &req) < 0) {
+    if (xioctl(VIDIOC_REQBUFS, &req) < 0) {
         std::cerr << "VIDIOC_REQBUFS failed" << std::endl;
         return false;
     }
 
-    memset(&v4l2Buf, 0, sizeof(v4l2Buf));
-    v4l2Buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    v4l2Buf.memory = V4L2_MEMORY_MMAP;
-    v4l2Buf.index = 0;
-
-    if (ioctl(fd, VIDIOC_QUERYBUF, &v4l2Buf) < 0) {
-        std::cerr << "VIDIOC_QUERYBUF failed" << std::endl;
+    if (req.count < 2) {
+        std::cerr << "Insufficient buffer memory! Buffer count: " << req.count << std::endl;
         return false;
     }
 
-    bufferSize = v4l2Buf.length;
-    buffer = (uint8_t*)mmap(nullptr, v4l2Buf.length, PROT_READ | PROT_WRITE,
-                           MAP_SHARED, fd, v4l2Buf.m.offset);
-    if (buffer == MAP_FAILED) {
-        std::cerr << "mmap failed" << std::endl;
-        return false;
-    }
+    n_buffers = req.count;
 
-    memset(buffer, 0, bufferSize);
+    for (int i = 0; i < n_buffers; ++i) {
+        struct v4l2_buffer buf;
+        memset(&buf, 0, sizeof(buf));
+        buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+        buf.memory = V4L2_MEMORY_MMAP;
+        buf.index = i;
+
+        if (xioctl(VIDIOC_QUERYBUF, &buf) < 0) {
+            std::cerr << "VIDIOC_QUERYBUF failed for buffer " << i << std::endl;
+            return false;
+        }
+
+        buffers[i].length = buf.length;
+        buffers[i].bytesused = 0;
+        buffers[i].start = mmap(nullptr, buf.length, PROT_READ | PROT_WRITE,
+                               MAP_SHARED, fd, buf.m.offset);
+        if (buffers[i].start == MAP_FAILED) {
+            std::cerr << "mmap failed for buffer " << i << std::endl;
+            buffers[i].start = nullptr;
+            return false;
+        }
+
+        if (xioctl(VIDIOC_QBUF, &buf) < 0) {
+            std::cerr << "VIDIOC_QBUF failed for buffer " << i << std::endl;
+            return false;
+        }
+    }
 
     return true;
 }
@@ -133,12 +170,12 @@ bool V4L2Capture::configureFormat(int w, int h) {
     v4l2Format.fmt.pix.pixelformat = V4L2_PIX_FMT_MJPEG;
     v4l2Format.fmt.pix.field = V4L2_FIELD_NONE;
 
-    if (ioctl(fd, VIDIOC_S_FMT, &v4l2Format) < 0) {
+    if (xioctl(VIDIOC_S_FMT, &v4l2Format) < 0) {
         std::cerr << "VIDIOC_S_FMT failed" << std::endl;
         return false;
     }
 
-    if (ioctl(fd, VIDIOC_G_FMT, &v4l2Format) < 0) {
+    if (xioctl(VIDIOC_G_FMT, &v4l2Format) < 0) {
         return false;
     }
 
@@ -151,13 +188,8 @@ bool V4L2Capture::startStreaming() {
     if (isStreaming) return true;
 
     enum v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    if (ioctl(fd, VIDIOC_STREAMON, &type) < 0) {
+    if (xioctl(VIDIOC_STREAMON, &type) < 0) {
         std::cerr << "VIDIOC_STREAMON failed" << std::endl;
-        return false;
-    }
-
-    if (ioctl(fd, VIDIOC_QBUF, &v4l2Buf) < 0) {
-        std::cerr << "VIDIOC_QBUF failed" << std::endl;
         return false;
     }
 
@@ -169,7 +201,7 @@ bool V4L2Capture::stopStreaming() {
     if (!isStreaming) return true;
 
     enum v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-    if (ioctl(fd, VIDIOC_STREAMOFF, &type) < 0) {
+    if (xioctl(VIDIOC_STREAMOFF, &type) < 0) {
         return false;
     }
 
@@ -184,50 +216,69 @@ bool V4L2Capture::grab() {
         if (!startStreaming()) return false;
     }
 
-    fd_set fds;
-    FD_ZERO(&fds);
-    FD_SET(fd, &fds);
+    struct pollfd poll_fds[1];
+    poll_fds[0].fd = fd;
+    poll_fds[0].events = POLLIN;
 
-    struct timeval tv;
-    tv.tv_sec = 2;
-    tv.tv_usec = 0;
-
-    int ret = select(fd + 1, &fds, nullptr, nullptr, &tv);
+    int ret = poll(poll_fds, 1, 2000);
     if (ret < 0) {
-        std::cerr << "select() failed" << std::endl;
+        std::cerr << "poll() failed" << std::endl;
         return false;
     }
 
     if (ret == 0) {
-        std::cerr << "select() timeout" << std::endl;
+        std::cerr << "poll() timeout" << std::endl;
         return false;
     }
 
-    if (ioctl(fd, VIDIOC_DQBUF, &v4l2Buf) < 0) {
+    struct v4l2_buffer buf;
+    memset(&buf, 0, sizeof(buf));
+    buf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    buf.memory = V4L2_MEMORY_MMAP;
+
+    if (xioctl(VIDIOC_DQBUF, &buf) < 0) {
         if (errno != EAGAIN) {
             std::cerr << "VIDIOC_DQBUF failed" << std::endl;
         }
         return false;
     }
 
+    if (buf.index >= n_buffers) {
+        std::cerr << "buffer index out of bounds" << std::endl;
+        return false;
+    }
+
+    current_buffer_index = buf.index;
+    buffers[buf.index].bytesused = buf.bytesused;
+
     return true;
 }
 
 bool V4L2Capture::retrieve(WebcamFrame& frame) {
-    if (fd < 0 || v4l2Buf.bytesused == 0) return false;
+    if (fd < 0 || current_buffer_index < 0) return false;
 
-    frame.data = new uint8_t[bufferSize];
-    memcpy(frame.data, buffer, v4l2Buf.bytesused);
+    Buffer& buf = buffers[current_buffer_index];
+    if (buf.bytesused == 0) return false;
+
+    frame.data = new uint8_t[buf.bytesused];
+    memcpy(frame.data, buf.start, buf.bytesused);
     frame.width = width;
     frame.height = height;
     frame.channels = 3;
-    frame.isJpeg = isJpegData(buffer, v4l2Buf.bytesused);
-    frame.size = v4l2Buf.bytesused;
+    frame.isJpeg = isJpegData((uint8_t*)buf.start, buf.bytesused);
+    frame.size = buf.bytesused;
 
-    if (ioctl(fd, VIDIOC_QBUF, &v4l2Buf) < 0) {
+    struct v4l2_buffer qbuf;
+    memset(&qbuf, 0, sizeof(qbuf));
+    qbuf.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
+    qbuf.memory = V4L2_MEMORY_MMAP;
+    qbuf.index = current_buffer_index;
+
+    if (xioctl(VIDIOC_QBUF, &qbuf) < 0) {
         return false;
     }
 
+    current_buffer_index = -1;
     return true;
 }
 
@@ -250,7 +301,7 @@ double V4L2Capture::get(int propId) const {
             struct v4l2_streamparm parm;
             memset(&parm, 0, sizeof(parm));
             parm.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
-            if (ioctl(fd, VIDIOC_G_PARM, &parm) >= 0) {
+            if (xioctl(VIDIOC_G_PARM, &parm) >= 0) {
                 if (parm.parm.capture.timeperframe.numerator > 0) {
                     return (double)parm.parm.capture.timeperframe.denominator /
                            parm.parm.capture.timeperframe.numerator;
@@ -277,7 +328,7 @@ bool V4L2Capture::set(int propId, double value) {
             parm.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
             parm.parm.capture.timeperframe.numerator = 1;
             parm.parm.capture.timeperframe.denominator = (int)value;
-            return ioctl(fd, VIDIOC_S_PARM, &parm) >= 0;
+            return xioctl(VIDIOC_S_PARM, &parm) >= 0;
         }
         default:
             return false;
