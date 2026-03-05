@@ -21,6 +21,40 @@ static std::atomic<bool> g_captureRunning{false};
 static HWND g_capWnd = nullptr;
 static FrameQueue<WebcamFrame>* g_frameQueue = nullptr;
 
+// Helper: Convert PixelFormat to VFW fourcc
+static DWORD pixelFormatToFourcc(VFWCapture::PixelFormat fmt) {
+    switch (fmt) {
+        case VFWCapture::PixelFormat::MJPG: return MAKEFOURCC('M', 'J', 'P', 'G');
+        case VFWCapture::PixelFormat::YUYV: return MAKEFOURCC('Y', 'U', 'Y', 'V');
+        case VFWCapture::PixelFormat::NV12: return MAKEFOURCC('N', 'V', '1', '2');
+        case VFWCapture::PixelFormat::NV21: return MAKEFOURCC('N', 'V', '2', '1');
+        case VFWCapture::PixelFormat::H264: return MAKEFOURCC('H', '2', '6', '4');
+        default: return 0;
+    }
+}
+
+// Helper: Convert VFW fourcc to PixelFormat
+static VFWCapture::PixelFormat fourccToPixelFormat(DWORD fourcc) {
+    if (fourcc == MAKEFOURCC('M', 'J', 'P', 'G')) return VFWCapture::PixelFormat::MJPG;
+    if (fourcc == MAKEFOURCC('Y', 'U', 'Y', 'V')) return VFWCapture::PixelFormat::YUYV;
+    if (fourcc == MAKEFOURCC('N', 'V', '1', '2')) return VFWCapture::PixelFormat::NV12;
+    if (fourcc == MAKEFOURCC('N', 'V', '2', '1')) return VFWCapture::PixelFormat::NV21;
+    if (fourcc == MAKEFOURCC('H', '2', '6', '4')) return VFWCapture::PixelFormat::H264;
+    return VFWCapture::PixelFormat::UNKNOWN;
+}
+
+// Helper: Convert PixelFormat to string
+static const char* pixelFormatToString(VFWCapture::PixelFormat fmt) {
+    switch (fmt) {
+        case VFWCapture::PixelFormat::MJPG: return "MJPG";
+        case VFWCapture::PixelFormat::YUYV: return "YUYV";
+        case VFWCapture::PixelFormat::NV12: return "NV12";
+        case VFWCapture::PixelFormat::NV21: return "NV21";
+        case VFWCapture::PixelFormat::H264: return "H264";
+        default: return "UNKNOWN";
+    }
+}
+
 static bool isJpegData(uint8_t* data, long size) {
     if (size < 2) return false;
     return data[0] == 0xFF && data[1] == 0xD8;
@@ -62,8 +96,8 @@ LRESULT CALLBACK FrameCallbackProc(HWND hWnd, LPVIDEOHDR lpVHdr) {
     return TRUE;
 }
 
-VFWCapture::VFWCapture(int deviceIndex, int width, int height) 
-    : WebcamCaptureImpl(width, height), hwnd(nullptr), isConnected(false) {
+VFWCapture::VFWCapture(int deviceIndex, int width, int height, PixelFormat format)
+    : WebcamCaptureImpl(width, height), hwnd(nullptr), isConnected(false), pixelFormat(format) {
     frameQueue_ = std::make_unique<FrameQueue<WebcamFrame>>(10);
     InitCommonControls();
     open(deviceIndex);
@@ -149,24 +183,28 @@ bool VFWCapture::initCapture(int deviceIndex) {
     BITMAPINFOHEADER bmih = {0};
     capGetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER));
     
-    // Use MJPEG if supported by camera, otherwise use default format
-    if (bmih.biCompression == 0 || bmih.biCompression == MAKEFOURCC('M', 'J', 'P', 'G')) {
-        bmih.biSize = sizeof(BITMAPINFOHEADER);
-        bmih.biWidth = width;
-        bmih.biHeight = height;
-        bmih.biPlanes = 1;
-        bmih.biBitCount = 24;
-        bmih.biCompression = MAKEFOURCC('M', 'J', 'P', 'G');
+    // Configure video format using pixelFormat member
+    bmih.biSize = sizeof(BITMAPINFOHEADER);
+    bmih.biWidth = width;
+    bmih.biHeight = height;
+    bmih.biPlanes = 1;
+    bmih.biBitCount = 24;
+    bmih.biCompression = pixelFormatToFourcc(pixelFormat);
+
+    if (!capSetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER))) {
+        std::cerr << "VFW: Failed to set format " << pixelFormatToString(pixelFormat) << ", falling back to default" << std::endl;
+        bmih.biCompression = 0; // Try default
         capSetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER));
     }
 
     // Get actual format setting
     capGetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER));
-    std::cout << "VFW: Using format " << (bmih.biCompression == MAKEFOURCC('M', 'J', 'P', 'G') ? "MJPEG" : "RGB/YUV") << std::endl;
+    pixelFormat = fourccToPixelFormat(bmih.biCompression);
+    std::cout << "VFW: Using format " << pixelFormatToString(pixelFormat) << std::endl;
 
     deviceName = "Camera " + std::to_string(deviceIndex);
     isConnected = true;
-    
+
     return true;
 }
 
@@ -234,6 +272,110 @@ bool VFWCapture::retrieve(WebcamFrame& frame) {
     return false;
 }
 
+bool VFWCapture::setFormat(PixelFormat format) {
+    if (!isConnected || !hwnd) {
+        return false;
+    }
+
+    DWORD fourcc = pixelFormatToFourcc(format);
+    if (fourcc == 0) {
+        std::cerr << "VFW: Unsupported format" << std::endl;
+        return false;
+    }
+
+    // Check if format is supported (YUYV is commonly supported by VFW)
+    // MJPG, NV12, NV21, H264 are typically not supported through VFW
+    if (format != PixelFormat::YUYV && format != PixelFormat::MJPG) {
+        std::cerr << "VFW: Format " << pixelFormatToString(format)
+                  << " may not be supported by VFW. Only YUYV and MJPG are commonly supported." << std::endl;
+    }
+
+    BITMAPINFOHEADER bmih = {0};
+    capGetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER));
+
+    bmih.biSize = sizeof(BITMAPINFOHEADER);
+    bmih.biWidth = width;
+    bmih.biHeight = height;
+    bmih.biPlanes = 1;
+    bmih.biBitCount = 24;
+    bmih.biCompression = fourcc;
+
+    if (!capSetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER))) {
+        std::cerr << "VFW: Failed to set format " << pixelFormatToString(format) << std::endl;
+        return false;
+    }
+
+    // Verify the format was set
+    capGetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER));
+    pixelFormat = fourccToPixelFormat(bmih.biCompression);
+
+    std::cout << "VFW: Format set to " << pixelFormatToString(pixelFormat) << std::endl;
+    return true;
+}
+
+std::vector<VFWCapture::PixelFormat> VFWCapture::getSupportedFormats(int deviceIndex) {
+    std::vector<PixelFormat> formats;
+
+    WNDCLASSEX wc = {0};
+    wc.cbSize = sizeof(WNDCLASSEX);
+    wc.lpfnWndProc = DefWindowProc;
+    wc.hInstance = GetModuleHandle(nullptr);
+    wc.lpszClassName = "TempCapClassFormats";
+
+    if (!RegisterClassEx(&wc)) return formats;
+
+    HWND tempWnd = capCreateCaptureWindowA("Temp", 0, 0, 0, 0, 0, GetDesktopWindow(), 0);
+
+    if (!capDriverConnect(tempWnd, deviceIndex)) {
+        DestroyWindow(tempWnd);
+        UnregisterClass("TempCapClassFormats", GetModuleHandle(nullptr));
+        return formats;
+    }
+
+    BITMAPINFOHEADER bmih = {0};
+    capGetVideoFormat(tempWnd, &bmih, sizeof(BITMAPINFOHEADER));
+
+    // Query common VFW formats
+    DWORD testFourccs[] = {
+        MAKEFOURCC('M', 'J', 'P', 'G'),
+        MAKEFOURCC('Y', 'U', 'Y', 'V'),
+        MAKEFOURCC('U', 'Y', 'V', 'Y'),
+        MAKEFOURCC('I', '4', '2', '0'),
+    };
+
+    for (DWORD fourcc : testFourccs) {
+        bmih.biCompression = fourcc;
+        bmih.biSize = sizeof(BITMAPINFOHEADER);
+        bmih.biWidth = 640;
+        bmih.biHeight = 480;
+        bmih.biPlanes = 1;
+        bmih.biBitCount = 24;
+
+        if (capSetVideoFormat(tempWnd, &bmih, sizeof(BITMAPINFOHEADER))) {
+            capGetVideoFormat(tempWnd, &bmih, sizeof(BITMAPINFOHEADER));
+            PixelFormat fmt = fourccToPixelFormat(bmih.biCompression);
+            if (fmt != PixelFormat::UNKNOWN) {
+                formats.push_back(fmt);
+            }
+        }
+    }
+
+    capDriverDisconnect(tempWnd);
+    DestroyWindow(tempWnd);
+    UnregisterClass("TempCapClassFormats", GetModuleHandle(nullptr));
+
+    // Always add MJPG and YUYV as fallback common formats
+    bool hasMjpeg = false, hasYuyv = false;
+    for (auto fmt : formats) {
+        if (fmt == PixelFormat::MJPG) hasMjpeg = true;
+        if (fmt == PixelFormat::YUYV) hasYuyv = true;
+    }
+    if (!hasMjpeg) formats.insert(formats.begin(), PixelFormat::MJPG);
+    if (!hasYuyv) formats.push_back(PixelFormat::YUYV);
+
+    return formats;
+}
+
 bool VFWCapture::read(WebcamFrame& frame) {
     if (!isConnected) {
         return false;
@@ -259,6 +401,7 @@ double VFWCapture::get(int propId) const {
         case CAP_PROP_FRAME_WIDTH: return width;
         case CAP_PROP_FRAME_HEIGHT: return height;
         case CAP_PROP_FPS: return 30;
+        case CAP_PROP_FORMAT: return static_cast<double>(pixelFormat);
         default: return 0;
     }
 }
@@ -273,6 +416,8 @@ bool VFWCapture::set(int propId, double value) {
         case CAP_PROP_FRAME_HEIGHT:
             height = (int)value;
             break;
+        case CAP_PROP_FORMAT:
+            return setFormat(static_cast<PixelFormat>((int)value));
         default:
             return false;
     }
@@ -289,7 +434,7 @@ void VFWCapture::printInfo() const {
     std::cout << "VFW Camera Info:" << std::endl;
     std::cout << "  Device: " << deviceName << std::endl;
     std::cout << "  Resolution: " << width << "x" << height << std::endl;
-    std::cout << "  Format: MJPG" << std::endl;
+    std::cout << "  Format: " << pixelFormatToString(pixelFormat) << std::endl;
     std::cout << "  FPS: 30" << std::endl;
 }
 
