@@ -30,21 +30,22 @@ enum class PixelFormat {
     UNKNOWN
 };
 
+enum Property {
+    CAP_PROP_FRAME_WIDTH = 0,
+    CAP_PROP_FRAME_HEIGHT = 1,
+    CAP_PROP_FPS = 2,
+    CAP_PROP_FORMAT = 3,
+    CAP_PROP_MODE = 4,
+    CAP_PROP_BRIGHTNESS = 5,
+    CAP_PROP_CONTRAST = 6,
+    CAP_PROP_SATURATION = 7,
+    CAP_PROP_HUE = 9,
+    CAP_PROP_GAIN = 10,
+    CAP_PROP_EXPOSURE = 11
+};
+
 class WebcamCaptureImpl {
 public:
-    enum Property {
-        CAP_PROP_FRAME_WIDTH = 0,
-        CAP_PROP_FRAME_HEIGHT = 1,
-        CAP_PROP_FPS = 2,
-        CAP_PROP_FORMAT = 3,
-        CAP_PROP_BRIGHTNESS = 5,
-        CAP_PROP_CONTRAST = 6,
-        CAP_PROP_SATURATION = 7,
-        CAP_PROP_HUE = 9,
-        CAP_PROP_GAIN = 10,
-        CAP_PROP_EXPOSURE = 11
-    };
-
     WebcamCaptureImpl(int w = 640, int h = 480, PixelFormat fmt = PixelFormat::MJPG)
         : width(w), height(h), fps(30), pixelFormat(fmt) {}
     virtual ~WebcamCaptureImpl() {}
@@ -81,20 +82,6 @@ public:
 
 class WebcamCapture {
 public:
-    enum Property {
-        CAP_PROP_FRAME_WIDTH = 0,
-        CAP_PROP_FRAME_HEIGHT = 1,
-        CAP_PROP_FPS = 2,
-        CAP_PROP_FORMAT = 3,
-        CAP_PROP_MODE = 4,
-        CAP_PROP_BRIGHTNESS = 5,
-        CAP_PROP_CONTRAST = 6,
-        CAP_PROP_SATURATION = 7,
-        CAP_PROP_HUE = 9,
-        CAP_PROP_GAIN = 10,
-        CAP_PROP_EXPOSURE = 11
-    };
-
     WebcamCapture(int deviceIndex = 0, int width = 640, int height = 480);
     ~WebcamCapture();
 
