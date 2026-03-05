@@ -22,35 +22,35 @@ static HWND g_capWnd = nullptr;
 static FrameQueue<WebcamFrame>* g_frameQueue = nullptr;
 
 // Helper: Convert PixelFormat to VFW fourcc
-static DWORD pixelFormatToFourcc(VFWCapture::PixelFormat fmt) {
+static DWORD pixelFormatToFourcc(PixelFormat fmt) {
     switch (fmt) {
-        case VFWCapture::PixelFormat::MJPG: return MAKEFOURCC('M', 'J', 'P', 'G');
-        case VFWCapture::PixelFormat::YUYV: return MAKEFOURCC('Y', 'U', 'Y', 'V');
-        case VFWCapture::PixelFormat::NV12: return MAKEFOURCC('N', 'V', '1', '2');
-        case VFWCapture::PixelFormat::NV21: return MAKEFOURCC('N', 'V', '2', '1');
-        case VFWCapture::PixelFormat::H264: return MAKEFOURCC('H', '2', '6', '4');
+        case PixelFormat::MJPG: return MAKEFOURCC('M', 'J', 'P', 'G');
+        case PixelFormat::YUYV: return MAKEFOURCC('Y', 'U', 'Y', 'V');
+        case PixelFormat::NV12: return MAKEFOURCC('N', 'V', '1', '2');
+        case PixelFormat::NV21: return MAKEFOURCC('N', 'V', '2', '1');
+        case PixelFormat::H264: return MAKEFOURCC('H', '2', '6', '4');
         default: return 0;
     }
 }
 
 // Helper: Convert VFW fourcc to PixelFormat
-static VFWCapture::PixelFormat fourccToPixelFormat(DWORD fourcc) {
-    if (fourcc == MAKEFOURCC('M', 'J', 'P', 'G')) return VFWCapture::PixelFormat::MJPG;
-    if (fourcc == MAKEFOURCC('Y', 'U', 'Y', 'V')) return VFWCapture::PixelFormat::YUYV;
-    if (fourcc == MAKEFOURCC('N', 'V', '1', '2')) return VFWCapture::PixelFormat::NV12;
-    if (fourcc == MAKEFOURCC('N', 'V', '2', '1')) return VFWCapture::PixelFormat::NV21;
-    if (fourcc == MAKEFOURCC('H', '2', '6', '4')) return VFWCapture::PixelFormat::H264;
-    return VFWCapture::PixelFormat::UNKNOWN;
+static PixelFormat fourccToPixelFormat(DWORD fourcc) {
+    if (fourcc == MAKEFOURCC('M', 'J', 'P', 'G')) return PixelFormat::MJPG;
+    if (fourcc == MAKEFOURCC('Y', 'U', 'Y', 'V')) return PixelFormat::YUYV;
+    if (fourcc == MAKEFOURCC('N', 'V', '1', '2')) return PixelFormat::NV12;
+    if (fourcc == MAKEFOURCC('N', 'V', '2', '1')) return PixelFormat::NV21;
+    if (fourcc == MAKEFOURCC('H', '2', '6', '4')) return PixelFormat::H264;
+    return PixelFormat::UNKNOWN;
 }
 
 // Helper: Convert PixelFormat to string
-static const char* pixelFormatToString(VFWCapture::PixelFormat fmt) {
+static const char* pixelFormatToString(PixelFormat fmt) {
     switch (fmt) {
-        case VFWCapture::PixelFormat::MJPG: return "MJPG";
-        case VFWCapture::PixelFormat::YUYV: return "YUYV";
-        case VFWCapture::PixelFormat::NV12: return "NV12";
-        case VFWCapture::PixelFormat::NV21: return "NV21";
-        case VFWCapture::PixelFormat::H264: return "H264";
+        case PixelFormat::MJPG: return "MJPG";
+        case PixelFormat::YUYV: return "YUYV";
+        case PixelFormat::NV12: return "NV12";
+        case PixelFormat::NV21: return "NV21";
+        case PixelFormat::H264: return "H264";
         default: return "UNKNOWN";
     }
 }
@@ -97,7 +97,7 @@ LRESULT CALLBACK FrameCallbackProc(HWND hWnd, LPVIDEOHDR lpVHdr) {
 }
 
 VFWCapture::VFWCapture(int deviceIndex, int width, int height, PixelFormat format)
-    : WebcamCaptureImpl(width, height), hwnd(nullptr), isConnected(false), pixelFormat(format) {
+    : WebcamCaptureImpl(width, height, format), hwnd(nullptr), isConnected(false) {
     frameQueue_ = std::make_unique<FrameQueue<WebcamFrame>>(10);
     InitCommonControls();
     open(deviceIndex);
@@ -313,7 +313,7 @@ bool VFWCapture::setFormat(PixelFormat format) {
     return true;
 }
 
-std::vector<VFWCapture::PixelFormat> VFWCapture::getSupportedFormats(int deviceIndex) {
+std::vector<PixelFormat> VFWCapture::getSupportedFormats(int deviceIndex) {
     std::vector<PixelFormat> formats;
 
     WNDCLASSEX wc = {0};

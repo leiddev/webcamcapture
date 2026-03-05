@@ -22,37 +22,37 @@
 static bool g_isJpeg = false;
 static long g_actualSize = 0;
 
-static uint32_t pixelFormatToV4L2(V4L2Capture::PixelFormat fmt) {
+static uint32_t pixelFormatToV4L2(PixelFormat fmt) {
     switch (fmt) {
-        case V4L2Capture::PixelFormat::MJPG: return V4L2_PIX_FMT_MJPEG;
-        case V4L2Capture::PixelFormat::YUYV: return V4L2_PIX_FMT_YUYV;
-        case V4L2Capture::PixelFormat::NV12: return V4L2_PIX_FMT_NV12;
-        case V4L2Capture::PixelFormat::NV21: return V4L2_PIX_FMT_NV21;
-        case V4L2Capture::PixelFormat::H264: return V4L2_PIX_FMT_H264;
+        case PixelFormat::MJPG: return V4L2_PIX_FMT_MJPEG;
+        case PixelFormat::YUYV: return V4L2_PIX_FMT_YUYV;
+        case PixelFormat::NV12: return V4L2_PIX_FMT_NV12;
+        case PixelFormat::NV21: return V4L2_PIX_FMT_NV21;
+        case PixelFormat::H264: return V4L2_PIX_FMT_H264;
         default: return V4L2_PIX_FMT_MJPEG;
     }
 }
 
-static V4L2Capture::PixelFormat v4l2ToPixelFormat(uint32_t v4l2Fmt) {
+static PixelFormat v4l2ToPixelFormat(uint32_t v4l2Fmt) {
     switch (v4l2Fmt) {
-        case V4L2_PIX_FMT_MJPEG: return V4L2Capture::PixelFormat::MJPG;
-        case V4L2_PIX_FMT_JPEG: return V4L2Capture::PixelFormat::MJPG;
-        case V4L2_PIX_FMT_YUYV: return V4L2Capture::PixelFormat::YUYV;
-        case V4L2_PIX_FMT_UYVY: return V4L2Capture::PixelFormat::YUYV;
-        case V4L2_PIX_FMT_NV12: return V4L2Capture::PixelFormat::NV12;
-        case V4L2_PIX_FMT_NV21: return V4L2Capture::PixelFormat::NV21;
-        case V4L2_PIX_FMT_H264: return V4L2Capture::PixelFormat::H264;
-        default: return V4L2Capture::PixelFormat::UNKNOWN;
+        case V4L2_PIX_FMT_MJPEG: return PixelFormat::MJPG;
+        case V4L2_PIX_FMT_JPEG: return PixelFormat::MJPG;
+        case V4L2_PIX_FMT_YUYV: return PixelFormat::YUYV;
+        case V4L2_PIX_FMT_UYVY: return PixelFormat::YUYV;
+        case V4L2_PIX_FMT_NV12: return PixelFormat::NV12;
+        case V4L2_PIX_FMT_NV21: return PixelFormat::NV21;
+        case V4L2_PIX_FMT_H264: return PixelFormat::H264;
+        default: return PixelFormat::UNKNOWN;
     }
 }
 
-static const char* pixelFormatToString(V4L2Capture::PixelFormat fmt) {
+static const char* pixelFormatToString(PixelFormat fmt) {
     switch (fmt) {
-        case V4L2Capture::PixelFormat::MJPG: return "MJPG";
-        case V4L2Capture::PixelFormat::YUYV: return "YUYV";
-        case V4L2Capture::PixelFormat::NV12: return "NV12";
-        case V4L2Capture::PixelFormat::NV21: return "NV21";
-        case V4L2Capture::PixelFormat::H264: return "H264";
+        case PixelFormat::MJPG: return "MJPG";
+        case PixelFormat::YUYV: return "YUYV";
+        case PixelFormat::NV12: return "NV12";
+        case PixelFormat::NV21: return "NV21";
+        case PixelFormat::H264: return "H264";
         default: return "UNKNOWN";
     }
 }
@@ -78,8 +78,8 @@ int V4L2Capture::xioctl(int req, void* arg) const {
 }
 
 V4L2Capture::V4L2Capture(int deviceIndex, int width, int height, PixelFormat format)
-    : WebcamCaptureImpl(width, height), fd(-1), n_buffers(0), current_buffer_index(-1),
-      isStreaming(false), pixelFormat(format), useMplane(false) {
+    : WebcamCaptureImpl(width, height, format), fd(-1), n_buffers(0), current_buffer_index(-1),
+      isStreaming(false), useMplane(false) {
     memset(buffers, 0, sizeof(buffers));
     open(deviceIndex);
 }
@@ -519,7 +519,7 @@ bool V4L2Capture::getDeviceInfo(int index, std::string& name, std::string& path)
     return false;
 }
 
-std::vector<V4L2Capture::PixelFormat> V4L2Capture::getSupportedFormats(int deviceIndex) {
+std::vector<PixelFormat> V4L2Capture::getSupportedFormats(int deviceIndex) {
     std::vector<PixelFormat> formats;
     char devPath[32];
     snprintf(devPath, sizeof(devPath), "/dev/video%d", deviceIndex);

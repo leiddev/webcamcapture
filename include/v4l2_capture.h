@@ -14,15 +14,6 @@
 
 class V4L2Capture : public WebcamCaptureImpl {
 public:
-  enum class PixelFormat {
-    MJPG,
-    YUYV,
-    NV12,
-    NV21,
-    H264,
-    UNKNOWN
-  };
-
   V4L2Capture(int deviceIndex = 0, int width = 640, int height = 480, PixelFormat format = PixelFormat::MJPG);
   ~V4L2Capture() override;
 
@@ -37,8 +28,8 @@ public:
   double get(int propId) const override;
   bool set(int propId, double value) override;
 
-  bool setFormat(PixelFormat format);
-  PixelFormat getFormat() const { return pixelFormat; }
+  bool setFormat(PixelFormat format) override;
+  PixelFormat getFormat() const override { return pixelFormat; }
 
   void printInfo() const override;
 
@@ -65,7 +56,6 @@ private:
   struct v4l2_format v4l2Format;
   bool isStreaming;
   std::string devicePath;
-  PixelFormat pixelFormat;
   bool useMplane;
 
   bool initDevice(int deviceIndex);

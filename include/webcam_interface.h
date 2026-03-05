@@ -21,6 +21,15 @@ struct WebcamFrame {
     void release() { if (data) { delete[] data; data = nullptr; } width = height = 0; size = 0; isJpeg = false; }
 };
 
+enum class PixelFormat {
+    MJPG,
+    YUYV,
+    NV12,
+    NV21,
+    H264,
+    UNKNOWN
+};
+
 class WebcamCaptureImpl {
 public:
     enum Property {
@@ -36,7 +45,8 @@ public:
         CAP_PROP_EXPOSURE = 11
     };
 
-    WebcamCaptureImpl(int w = 640, int h = 480) : width(w), height(h), fps(30) {}
+    WebcamCaptureImpl(int w = 640, int h = 480, PixelFormat fmt = PixelFormat::MJPG)
+        : width(w), height(h), fps(30), pixelFormat(fmt) {}
     virtual ~WebcamCaptureImpl() {}
 
     virtual bool open(int deviceIndex) = 0;
@@ -62,6 +72,11 @@ protected:
     int width;
     int height;
     int fps;
+    PixelFormat pixelFormat;
+
+public:
+    virtual bool setFormat(PixelFormat format) = 0;
+    virtual PixelFormat getFormat() const = 0;
 };
 
 class WebcamCapture {
