@@ -102,7 +102,14 @@ bool runJpegMode(int width, int height) {
 
     std::cout << "Initializing camera..." << std::endl;
 
-    WebcamCapture webcam(0, width, height);
+    WebcamConfig config;
+    config.deviceIndex = 0;
+    config.width = width;
+    config.height = height;
+    config.format = PixelFormat::MJPG;
+    config.fps = 30;
+
+    WebcamCapture webcam(config);
 
     if (!webcam.isOpened()) {
         std::cerr << "Error: Cannot open camera!" << std::endl;

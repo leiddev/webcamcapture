@@ -3,12 +3,13 @@
 
 #include <memory>
 #include <string>
+#include "webcam_interface.h"
 
 class WebcamCaptureImpl;
 
 class WebcamFactory {
 public:
-    static std::unique_ptr<WebcamCaptureImpl> create(int deviceIndex, int width = 640, int height = 480);
+    static std::unique_ptr<WebcamCaptureImpl> create(const WebcamConfig& config);
     static int getDeviceCount();
     static bool getDeviceInfo(int index, std::string& name, std::string& path);
 };

@@ -1,17 +1,17 @@
 #include "webcam_interface.h"
 #include "webcam_factory.h"
 
-WebcamCapture::WebcamCapture(int deviceIndex, int width, int height) : impl(nullptr) {
-    open(deviceIndex, width, height);
+WebcamCapture::WebcamCapture(const WebcamConfig& config) : impl(nullptr) {
+    open(config);
 }
 
 WebcamCapture::~WebcamCapture() {
     release();
 }
 
-bool WebcamCapture::open(int deviceIndex, int width, int height) {
+bool WebcamCapture::open(const WebcamConfig& config) {
     release();
-    impl = WebcamFactory::create(deviceIndex, width, height);
+    impl = WebcamFactory::create(config);
     return impl != nullptr && impl->isOpened();
 }
 

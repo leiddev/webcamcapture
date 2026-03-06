@@ -7,11 +7,11 @@
 #include "v4l2_capture.h"
 #endif
 
-std::unique_ptr<WebcamCaptureImpl> WebcamFactory::create(int deviceIndex, int width, int height) {
+std::unique_ptr<WebcamCaptureImpl> WebcamFactory::create(const WebcamConfig& config) {
 #ifdef PLATFORM_WINDOWS
-    return std::make_unique<VFWCapture>(deviceIndex, width, height);
+    return std::make_unique<VFWCapture>(config.deviceIndex, config.width, config.height, config.format);
 #else
-    return std::make_unique<V4L2Capture>(deviceIndex, width, height);
+    return std::make_unique<V4L2Capture>(config.deviceIndex, config.width, config.height, config.format);
 #endif
 }
 

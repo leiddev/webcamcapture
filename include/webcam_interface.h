@@ -45,6 +45,18 @@ enum Property {
     CAP_PROP_EXPOSURE = 11
 };
 
+struct WebcamConfig {
+    int deviceIndex = 0;
+    int width = 640;
+    int height = 480;
+    PixelFormat format = PixelFormat::MJPG;
+    int fps = 30;
+
+    bool isValid() const {
+        return width > 0 && height > 0 && fps > 0;
+    }
+};
+
 class WebcamCaptureImpl {
 public:
     WebcamCaptureImpl(int w = 640, int h = 480, PixelFormat fmt = PixelFormat::MJPG)
@@ -75,18 +87,14 @@ protected:
     int height;
     int fps;
     PixelFormat pixelFormat;
-
-public:
-    virtual bool setFormat(PixelFormat format) = 0;
-    virtual PixelFormat getFormat() const = 0;
 };
 
 class WebcamCapture {
 public:
-    WebcamCapture(int deviceIndex = 0, int width = 640, int height = 480);
+    explicit WebcamCapture(const WebcamConfig& config = WebcamConfig());
     ~WebcamCapture();
 
-    bool open(int deviceIndex = 0, int width = 640, int height = 480);
+    bool open(const WebcamConfig& config);
     bool isOpened() const;
     void release();
 
