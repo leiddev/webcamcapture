@@ -146,10 +146,22 @@ void VideoPipeline::encodeLoop() {
         }
 
         auto encoded = encoder_->encode(yuvData.data());
-        if (encoded.data) {
-            h264Queue_.push(encoded);
-            encodeFpsCounter_++;
+        if (!encoded.data) {
+            continue;
         }
+
+        // If the queue is full, drop the oldest frame to keep latency low.
+        // This prevents the encode thread from stalling when the RTSP consumer is slow.
+        if (h264Queue_.isFull()) {
+            H264Encoder::EncodedFrame dropped;
+            h264Queue_.tryPop(dropped);
+            if (dropped.data) {
+                delete[] dropped.data;
+            }
+        }
+
+        h264Queue_.tryPush(std::move(encoded));
+        encodeFpsCounter_++;
     }
 
     std::cout << "Encode thread stopped" << std::endl;

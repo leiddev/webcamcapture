@@ -65,6 +65,29 @@ void H264FramedSource::deliverFrame() {
         return;
     }
 
+    // If frames have built up in the queue, discard all but the newest one to keep latency low.
+    // Each discarded frame must have its heap buffer freed.
+    while (frameQueue_->size() > 1) {
+        H264Encoder::EncodedFrame stale;
+        if (!frameQueue_->tryPop(stale)) {
+            break;
+        }
+        if (stale.data) {
+            delete[] stale.data;
+        }
+    }
+
+    // If there is still a newer frame waiting, swap to it so we deliver the freshest data.
+    {
+        H264Encoder::EncodedFrame newer;
+        if (frameQueue_->tryPop(newer)) {
+            if (currentFrame_.data) {
+                delete[] currentFrame_.data;
+            }
+            currentFrame_ = newer;
+        }
+    }
+
     const unsigned frameSize = static_cast<unsigned>(currentFrame_.size);
     if (frameSize > fMaxSize) {
         fFrameSize = fMaxSize;
@@ -78,10 +101,8 @@ void H264FramedSource::deliverFrame() {
         memcpy(fTo, currentFrame_.data, fFrameSize);
     }
 
-    // Timestamps: our encoder PTS is in "frames" (x264 picOut_.i_pts), but earlier code
-    // treated it like milliseconds. Use a monotonic-ish presentation time instead:
     gettimeofday(&fPresentationTime, nullptr);
-    fDurationInMicroseconds = 33333; // default ~30fps
+    fDurationInMicroseconds = 33333; // ~30fps
 
     // Release the encoder buffer now that we've copied it into live555's buffer.
     if (currentFrame_.data) {

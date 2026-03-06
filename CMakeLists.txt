@@ -49,6 +49,8 @@ target_include_directories(pipeline PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(pipeline x264 libyuv libjpeg live555)
 if(WIN32)
     target_link_libraries(pipeline ws2_32)
+else()
+    target_link_libraries(pipeline dl)
 endif()
 target_compile_definitions(pipeline PRIVATE NO_OPENSSL LIVEMEDIA_API=)
 

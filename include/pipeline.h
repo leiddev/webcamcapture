@@ -58,7 +58,7 @@ private:
 
     FrameQueue<WebcamFrame> captureQueue_{ 10 };
     FrameQueue<std::vector<uint8_t>> yuvQueue_{ 10 };
-    FrameQueue<H264Encoder::EncodedFrame> h264Queue_{ 10 };
+    FrameQueue<H264Encoder::EncodedFrame> h264Queue_{ 30 };
 
     std::thread captureThread_;
     std::thread convertThread_;
