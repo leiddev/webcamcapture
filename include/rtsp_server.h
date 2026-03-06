@@ -20,6 +20,9 @@ public:
     static H264FramedSource* createNew(UsageEnvironment& env,
                                        FrameQueue<H264Encoder::EncodedFrame>* frameQueue);
 
+    unsigned dropCount() const { return dropCount_; }
+    unsigned deliveredCount() const { return deliveredCount_; }
+
 protected:
     H264FramedSource(UsageEnvironment& env,
                     FrameQueue<H264Encoder::EncodedFrame>* frameQueue);
@@ -34,6 +37,8 @@ private:
 
     FrameQueue<H264Encoder::EncodedFrame>* frameQueue_;
     H264Encoder::EncodedFrame currentFrame_;
+    unsigned dropCount_;
+    unsigned deliveredCount_;
 };
 
 class H264OnDemandServerMediaSubsession : public OnDemandServerMediaSubsession {
@@ -80,6 +85,7 @@ public:
 
     bool isRunning() const { return running_; }
     int getPort() const { return rtspPort_; }
+    H264FramedSource* getVideoSource() const { return videoSource_; }
 
 private:
     void cleanup();

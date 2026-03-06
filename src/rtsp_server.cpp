@@ -9,7 +9,7 @@
 
 H264FramedSource::H264FramedSource(UsageEnvironment& env,
                                    FrameQueue<H264Encoder::EncodedFrame>* frameQueue)
-    : FramedSource(env), frameQueue_(frameQueue) {
+    : FramedSource(env), frameQueue_(frameQueue), dropCount_(0), deliveredCount_(0) {
 }
 
 H264FramedSource::~H264FramedSource() {
@@ -65,26 +65,17 @@ void H264FramedSource::deliverFrame() {
         return;
     }
 
-    // If frames have built up in the queue, discard all but the newest one to keep latency low.
-    // Each discarded frame must have its heap buffer freed.
-    while (frameQueue_->size() > 1) {
+    // Only flush backlog when the queue has built up significantly (> 20 frames).
+    // A small backlog (a few frames) is normal for burst traffic such as IDR frames
+    // and should NOT be discarded — doing so causes visible frame drops.
+    while (frameQueue_->size() > 20) {
         H264Encoder::EncodedFrame stale;
         if (!frameQueue_->tryPop(stale)) {
             break;
         }
+        dropCount_++;
         if (stale.data) {
             delete[] stale.data;
-        }
-    }
-
-    // If there is still a newer frame waiting, swap to it so we deliver the freshest data.
-    {
-        H264Encoder::EncodedFrame newer;
-        if (frameQueue_->tryPop(newer)) {
-            if (currentFrame_.data) {
-                delete[] currentFrame_.data;
-            }
-            currentFrame_ = newer;
         }
     }
 
@@ -111,6 +102,7 @@ void H264FramedSource::deliverFrame() {
     }
     currentFrame_.size = 0;
 
+    deliveredCount_++;
     FramedSource::afterGetting(this);
 }
 

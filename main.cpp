@@ -214,10 +214,12 @@ bool runRtspMode(const VideoPipeline::Config& config) {
             std::cout << "\rFPS - Capture: " << stats.captureFps
                       << " | Convert: " << stats.convertFps
                       << " | Encode: " << stats.encodeFps
-                      << " | Stream: " << stats.streamFps
-                      << " | Queue sizes: " << stats.captureQueueSize
+                      << " | Queue: " << stats.captureQueueSize
                       << "/" << stats.yuvQueueSize
                       << "/" << stats.h264QueueSize
+                      << " | Drop(enc/stream): " << stats.encodeDrop
+                      << "/" << stats.streamDrop
+                      << " | Delivered: " << stats.streamDelivered
                       << "    " << std::flush;
             lastStatsTime = now;
         }

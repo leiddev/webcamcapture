@@ -32,6 +32,9 @@ public:
         int captureQueueSize;
         int yuvQueueSize;
         int h264QueueSize;
+        int encodeDrop;     // frames dropped in encodeLoop (sustained back-pressure)
+        int streamDelivered;// cumulative frames delivered to live555 since last Stats call
+        int streamDrop;     // cumulative frames flushed in deliverFrame since last Stats call
     };
 
     VideoPipeline();
@@ -72,6 +75,7 @@ private:
     std::atomic<int> convertFpsCounter_;
     std::atomic<int> encodeFpsCounter_;
     std::atomic<int> streamFpsCounter_;
+    std::atomic<int> encodeDropCounter_;
 
     std::chrono::steady_clock::time_point lastFpsTime_;
 };

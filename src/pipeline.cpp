@@ -6,7 +6,7 @@
 
 VideoPipeline::VideoPipeline()
     : running_(false), captureFpsCounter_(0), convertFpsCounter_(0),
-      encodeFpsCounter_(0), streamFpsCounter_(0) {
+      encodeFpsCounter_(0), streamFpsCounter_(0), encodeDropCounter_(0) {
     lastFpsTime_ = std::chrono::steady_clock::now();
 }
 
@@ -150,14 +150,15 @@ void VideoPipeline::encodeLoop() {
             continue;
         }
 
-        // If the queue is full, drop the oldest frame to keep latency low.
-        // This prevents the encode thread from stalling when the RTSP consumer is slow.
-        if (h264Queue_.isFull()) {
+        // Drop the oldest frame only when the queue is critically full (> 25/30 frames).
+        // A small backlog is normal; only discard under sustained back-pressure.
+        if (h264Queue_.size() > 25) {
             H264Encoder::EncodedFrame dropped;
             h264Queue_.tryPop(dropped);
             if (dropped.data) {
                 delete[] dropped.data;
             }
+            encodeDropCounter_++;
         }
 
         h264Queue_.tryPush(std::move(encoded));
@@ -189,6 +190,13 @@ VideoPipeline::Stats VideoPipeline::getStats() {
     stats.captureQueueSize = static_cast<int>(captureQueue_.size());
     stats.yuvQueueSize = static_cast<int>(yuvQueue_.size());
     stats.h264QueueSize = static_cast<int>(h264Queue_.size());
+    stats.encodeDrop = static_cast<int>(encodeDropCounter_.exchange(0));
+
+    if (rtspServer_ && rtspServer_->getVideoSource()) {
+        auto* src = rtspServer_->getVideoSource();
+        stats.streamDelivered = static_cast<int>(src->deliveredCount());
+        stats.streamDrop = static_cast<int>(src->dropCount());
+    }
 
     return stats;
 }
