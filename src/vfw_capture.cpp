@@ -174,7 +174,7 @@ bool VFWCapture::initCapture() {
     CAPTUREPARMS cp;
     capCaptureGetSetup(hwnd, &cp, sizeof(CAPTUREPARMS));
     cp.fYield = TRUE;
-    cp.dwRequestMicroSecPerFrame = 1000000 / 30;
+    cp.dwRequestMicroSecPerFrame = 1000000 / fps;
     cp.fCaptureAudio = FALSE;
     cp.wPercentDropForError = 100;
     cp.fAbortLeftMouse = FALSE;
@@ -183,30 +183,14 @@ bool VFWCapture::initCapture() {
     cp.wNumAudioRequested = 10;
     capCaptureSetSetup(hwnd, &cp, sizeof(CAPTUREPARMS));
 
-    BITMAPINFOHEADER bmih = {0};
-    capGetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER));
-    
-    // Configure video format using pixelFormat member
-    bmih.biSize = sizeof(BITMAPINFOHEADER);
-    bmih.biWidth = width;
-    bmih.biHeight = height;
-    bmih.biPlanes = 1;
-    bmih.biBitCount = 24;
-    bmih.biCompression = pixelFormatToFourcc(pixelFormat);
-
-    if (!capSetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER))) {
-        std::cerr << "VFW: Failed to set format " << pixelFormatToString(pixelFormat) << ", falling back to default" << std::endl;
-        bmih.biCompression = 0; // Try default
-        capSetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER));
-    }
-
-    // Get actual format setting
-    capGetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER));
-    pixelFormat = fourccToPixelFormat(bmih.biCompression);
-    std::cout << "VFW: Using format " << pixelFormatToString(pixelFormat) << std::endl;
-
     deviceName = "Camera " + std::to_string(deviceIndex);
     isConnected = true;
+
+    if (!setFormat(pixelFormat)) {
+        std::cerr << "VFW: Failed to set format " << pixelFormatToString(pixelFormat) << std::endl;
+        isConnected = false;
+        return false;
+    }
 
     return true;
 }
@@ -390,7 +374,7 @@ double VFWCapture::get(int propId) const {
     switch (propId) {
         case CAP_PROP_FRAME_WIDTH: return width;
         case CAP_PROP_FRAME_HEIGHT: return height;
-        case CAP_PROP_FPS: return 30;
+        case CAP_PROP_FPS: return fps;
         case CAP_PROP_FORMAT: return static_cast<double>(pixelFormat);
         default: return 0;
     }
@@ -425,7 +409,7 @@ void VFWCapture::printInfo() const {
     std::cout << "  Device: " << deviceName << std::endl;
     std::cout << "  Resolution: " << width << "x" << height << std::endl;
     std::cout << "  Format: " << pixelFormatToString(pixelFormat) << std::endl;
-    std::cout << "  FPS: 30" << std::endl;
+    std::cout << "  FPS: " << fps << std::endl;
     std::cout << "  Supported formats:" << std::endl;
     std::vector<PixelFormat> formats = getSupportedFormats(deviceIndex);
     for (const auto& format : formats) {

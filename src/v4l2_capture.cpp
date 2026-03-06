@@ -153,6 +153,10 @@ bool V4L2Capture::initDevice() {
         return false;
     }
 
+    if (!set(CAP_PROP_FPS, fps)) {
+        std::cerr << "Failed to set FPS to " << fps << std::endl;
+    }
+
     return setupBuffers();
 }
 
@@ -473,6 +477,7 @@ void V4L2Capture::printInfo() const {
     std::cout << "  Device: " << devicePath << std::endl;
     std::cout << "  Resolution: " << width << "x" << height << std::endl;
     std::cout << "  Format: " << pixelFormatToString(pixelFormat) << std::endl;
+    std::cout << "  FPS: " << fps << std::endl;
     std::cout << "  Mode: " << (useMplane ? "MPLANE" : "PLANE") << std::endl;
     std::cout << "  Supported formats: " << std::endl;
     std::vector<PixelFormat> formats = getSupportedFormats(deviceIndex);
