@@ -15,7 +15,7 @@ VideoPipeline::~VideoPipeline() {
     stop();
 }
 
-bool VideoPipeline::start(int width, int height, int fps, int bitrate) {
+bool VideoPipeline::start(int deviceIndex, int width, int height, int fps, int bitrate) {
     if (running_) {
         return false;
     }
@@ -29,7 +29,7 @@ bool VideoPipeline::start(int width, int height, int fps, int bitrate) {
     yuvQueue_.setBlocking(false);
     h264Queue_.setBlocking(false);
 
-    webcam_ = std::make_unique<WebcamCapture>(WebcamConfig{0, width, height, PixelFormat::MJPG, fps});
+    webcam_ = std::make_unique<WebcamCapture>(WebcamConfig{deviceIndex, width, height, PixelFormat::MJPG, fps});
     if (!webcam_->isOpened()) {
         std::cerr << "Failed to open camera" << std::endl;
         return false;

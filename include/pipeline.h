@@ -27,7 +27,7 @@ public:
     VideoPipeline();
     ~VideoPipeline();
 
-    bool start(int width = 1280, int height = 720, int fps = 30, int bitrate = 2000000);
+    bool start(int deviceIndex = 0, int width = 1280, int height = 720, int fps = 30, int bitrate = 2000000);
     void stop();
 
     bool isRunning() const { return running_; }

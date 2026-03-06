@@ -72,6 +72,7 @@ void sleep_ms(int milliseconds) {
 void printUsage(const char* programName) {
     std::cout << "Usage: " << programName << " [options]" << std::endl;
     std::cout << "Options:" << std::endl;
+    std::cout << "  --device <index>   Camera device index (default: 0)" << std::endl;
     std::cout << "  --rtsp              Start RTSP streaming server" << std::endl;
     std::cout << "  --port <port>      RTSP server port (default: 8554)" << std::endl;
     std::cout << "  --width <width>    Video width (default: 1280)" << std::endl;
@@ -84,7 +85,7 @@ void printUsage(const char* programName) {
     std::cout << "Press 's' to save snapshot, 'q' to quit" << std::endl;
 }
 
-bool runJpegMode(int width, int height) {
+bool runJpegMode(int deviceIndex, int width, int height, int fps) {
     std::cout << "=== Webcam Capture Program (JPEG Mode) ===" << std::endl;
 
 #ifdef PLATFORM_WINDOWS
@@ -96,18 +97,18 @@ bool runJpegMode(int width, int height) {
     std::cout << "Available devices: " << WebcamCapture::getDeviceCount() << std::endl;
 
     std::string deviceName, devicePath;
-    if (WebcamCapture::getDeviceInfo(0, deviceName, devicePath)) {
+    if (WebcamCapture::getDeviceInfo(deviceIndex, deviceName, devicePath)) {
         std::cout << "Using device: " << deviceName << std::endl;
     }
 
     std::cout << "Initializing camera..." << std::endl;
 
     WebcamConfig config;
-    config.deviceIndex = 0;
+    config.deviceIndex = deviceIndex;
     config.width = width;
     config.height = height;
     config.format = PixelFormat::MJPG;
-    config.fps = 30;
+    config.fps = fps;
 
     WebcamCapture webcam(config);
 
@@ -167,7 +168,7 @@ bool runJpegMode(int width, int height) {
     return true;
 }
 
-bool runRtspMode(int width, int height, int fps, int bitrate, int port) {
+bool runRtspMode(int deviceIndex, int width, int height, int fps, int bitrate, int port) {
     std::cout << "=== Webcam Capture Program (RTSP Mode) ===" << std::endl;
     std::cout << "Resolution: " << width << "x" << height << std::endl;
     std::cout << "FPS: " << fps << std::endl;
@@ -178,7 +179,7 @@ bool runRtspMode(int width, int height, int fps, int bitrate, int port) {
     VideoPipeline pipeline;
     pipeline.setRtspPort(port);
 
-    if (!pipeline.start(width, height, fps, bitrate)) {
+    if (!pipeline.start(deviceIndex, width, height, fps, bitrate)) {
         std::cerr << "Failed to start pipeline" << std::endl;
         return false;
     }
@@ -244,6 +245,7 @@ bool runRtspMode(int width, int height, int fps, int bitrate, int port) {
 
 int main(int argc, char* argv[]) {
     bool rtspMode = false;
+    int deviceIndex = 0;
     int width = 1280;
     int height = 720;
     int fps = 30;
@@ -255,6 +257,8 @@ int main(int argc, char* argv[]) {
         if (arg == "--help" || arg == "-h") {
             printUsage(argv[0]);
             return 0;
+        } else if (arg == "--device" && i + 1 < argc) {
+            deviceIndex = std::stoi(argv[++i]);
         } else if (arg == "--rtsp") {
             rtspMode = true;
         } else if (arg == "--port" && i + 1 < argc) {
@@ -271,8 +275,8 @@ int main(int argc, char* argv[]) {
     }
 
     if (rtspMode) {
-        return runRtspMode(width, height, fps, bitrate, port) ? 0 : -1;
+        return runRtspMode(deviceIndex, width, height, fps, bitrate, port) ? 0 : -1;
     } else {
-        return runJpegMode(width, height) ? 0 : -1;
+        return runJpegMode(deviceIndex, width, height, fps) ? 0 : -1;
     }
 }
