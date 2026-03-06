@@ -14,7 +14,7 @@
 
 class V4L2Capture : public WebcamCaptureImpl {
 public:
-  V4L2Capture(int deviceIndex = 0, int width = 640, int height = 480, PixelFormat format = PixelFormat::MJPG);
+  explicit V4L2Capture(const WebcamConfig& config = WebcamConfig());
   ~V4L2Capture() override;
 
   bool open(int deviceIndex) override;

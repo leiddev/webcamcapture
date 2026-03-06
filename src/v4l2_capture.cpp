@@ -80,11 +80,11 @@ int V4L2Capture::xioctl(int req, void* arg) const {
     return ret;
 }
 
-V4L2Capture::V4L2Capture(int deviceIndex, int width, int height, PixelFormat format)
-    : WebcamCaptureImpl(width, height, format), fd(-1), n_buffers(0), current_buffer_index(-1),
-      isStreaming(false), deviceIndex_(deviceIndex), useMplane(false) {
+V4L2Capture::V4L2Capture(const WebcamConfig& config)
+    : WebcamCaptureImpl(config), fd(-1), n_buffers(0), current_buffer_index(-1),
+      isStreaming(false), deviceIndex_(config.deviceIndex), useMplane(false) {
     memset(buffers, 0, sizeof(buffers));
-    open(deviceIndex);
+    open(config.deviceIndex);
 }
 
 V4L2Capture::~V4L2Capture() {

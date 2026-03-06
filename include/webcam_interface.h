@@ -59,8 +59,8 @@ struct WebcamConfig {
 
 class WebcamCaptureImpl {
 public:
-    WebcamCaptureImpl(int w = 640, int h = 480, PixelFormat fmt = PixelFormat::MJPG)
-        : width(w), height(h), fps(30), pixelFormat(fmt) {}
+    explicit WebcamCaptureImpl(const WebcamConfig& config = WebcamConfig())
+        : width(config.width), height(config.height), fps(config.fps), pixelFormat(config.format) {}
     virtual ~WebcamCaptureImpl() {}
 
     virtual bool open(int deviceIndex) = 0;

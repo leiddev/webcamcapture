@@ -11,7 +11,7 @@
 
 class VFWCapture : public WebcamCaptureImpl {
 public:
-  VFWCapture(int deviceIndex = 0, int width = 640, int height = 480, PixelFormat format = PixelFormat::MJPG);
+  explicit VFWCapture(const WebcamConfig& config = WebcamConfig());
   ~VFWCapture() override;
 
   bool open(int deviceIndex) override;

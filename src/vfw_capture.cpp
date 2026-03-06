@@ -99,11 +99,11 @@ LRESULT CALLBACK FrameCallbackProc(HWND hWnd, LPVIDEOHDR lpVHdr) {
     return TRUE;
 }
 
-VFWCapture::VFWCapture(int deviceIndex, int width, int height, PixelFormat format)
-    : WebcamCaptureImpl(width, height, format), hwnd(nullptr), isConnected(false), deviceIndex_(deviceIndex) {
+VFWCapture::VFWCapture(const WebcamConfig& config)
+    : WebcamCaptureImpl(config), hwnd(nullptr), isConnected(false), deviceIndex_(config.deviceIndex) {
     frameQueue_ = std::make_unique<FrameQueue<WebcamFrame>>(10);
     InitCommonControls();
-    open(deviceIndex);
+    open(config.deviceIndex);
 }
 
 VFWCapture::~VFWCapture() {
