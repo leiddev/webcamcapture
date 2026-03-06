@@ -14,6 +14,16 @@
 
 class VideoPipeline {
 public:
+    struct Config {
+        int deviceIndex = 0;
+        PixelFormat pixelFormat = PixelFormat::MJPG;
+        int width = 1280;
+        int height = 720;
+        int fps = 30;
+        int bitrate = 2000000;
+        int rtspPort = 8554;
+    };
+
     struct Stats {
         int captureFps;
         int convertFps;
@@ -27,14 +37,13 @@ public:
     VideoPipeline();
     ~VideoPipeline();
 
-    bool start(int deviceIndex = 0, int width = 1280, int height = 720, int fps = 30, int bitrate = 2000000);
+    bool start(const Config& config);
     void stop();
 
     bool isRunning() const { return running_; }
 
     Stats getStats();
 
-    void setRtspPort(int port) { rtspPort_ = port; }
     RtspServer* getRtspServer() { return rtspServer_.get(); }
 
 private:
@@ -57,11 +66,7 @@ private:
 
     std::atomic<bool> running_;
 
-    int width_;
-    int height_;
-    int fps_;
-    int bitrate_;
-    int rtspPort_;
+    Config config_;
 
     std::atomic<int> captureFpsCounter_;
     std::atomic<int> convertFpsCounter_;

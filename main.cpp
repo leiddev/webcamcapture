@@ -85,7 +85,7 @@ void printUsage(const char* programName) {
     std::cout << "Press 's' to save snapshot, 'q' to quit" << std::endl;
 }
 
-bool runJpegMode(int deviceIndex, int width, int height, int fps) {
+bool runJpegMode(const WebcamConfig& config) {
     std::cout << "=== Webcam Capture Program (JPEG Mode) ===" << std::endl;
 
 #ifdef PLATFORM_WINDOWS
@@ -97,18 +97,11 @@ bool runJpegMode(int deviceIndex, int width, int height, int fps) {
     std::cout << "Available devices: " << WebcamCapture::getDeviceCount() << std::endl;
 
     std::string deviceName, devicePath;
-    if (WebcamCapture::getDeviceInfo(deviceIndex, deviceName, devicePath)) {
+    if (WebcamCapture::getDeviceInfo(config.deviceIndex, deviceName, devicePath)) {
         std::cout << "Using device: " << deviceName << std::endl;
     }
 
     std::cout << "Initializing camera..." << std::endl;
-
-    WebcamConfig config;
-    config.deviceIndex = deviceIndex;
-    config.width = width;
-    config.height = height;
-    config.format = PixelFormat::MJPG;
-    config.fps = fps;
 
     WebcamCapture webcam(config);
 
@@ -168,18 +161,17 @@ bool runJpegMode(int deviceIndex, int width, int height, int fps) {
     return true;
 }
 
-bool runRtspMode(int deviceIndex, int width, int height, int fps, int bitrate, int port) {
+bool runRtspMode(const VideoPipeline::Config& config) {
     std::cout << "=== Webcam Capture Program (RTSP Mode) ===" << std::endl;
-    std::cout << "Resolution: " << width << "x" << height << std::endl;
-    std::cout << "FPS: " << fps << std::endl;
-    std::cout << "Bitrate: " << bitrate << " bps" << std::endl;
-    std::cout << "RTSP Port: " << port << std::endl;
+    std::cout << "Resolution: " << config.width << "x" << config.height << std::endl;
+    std::cout << "FPS: " << config.fps << std::endl;
+    std::cout << "Bitrate: " << config.bitrate << " bps" << std::endl;
+    std::cout << "RTSP Port: " << config.rtspPort << std::endl;
     std::cout << std::endl;
 
     VideoPipeline pipeline;
-    pipeline.setRtspPort(port);
 
-    if (!pipeline.start(deviceIndex, width, height, fps, bitrate)) {
+    if (!pipeline.start(config)) {
         std::cerr << "Failed to start pipeline" << std::endl;
         return false;
     }
@@ -275,8 +267,22 @@ int main(int argc, char* argv[]) {
     }
 
     if (rtspMode) {
-        return runRtspMode(deviceIndex, width, height, fps, bitrate, port) ? 0 : -1;
+        VideoPipeline::Config config;
+        config.deviceIndex = deviceIndex;
+        config.width = width;
+        config.height = height;
+        config.pixelFormat = PixelFormat::MJPG;
+        config.fps = fps;
+        config.bitrate = bitrate;
+        config.rtspPort = port;
+        return runRtspMode(config) ? 0 : -1;
     } else {
-        return runJpegMode(deviceIndex, width, height, fps) ? 0 : -1;
+        WebcamConfig config;
+        config.deviceIndex = deviceIndex;
+        config.width = width;
+        config.height = height;
+        config.format = PixelFormat::MJPG;
+        config.fps = fps;
+        return runJpegMode(config) ? 0 : -1;
     }
 }

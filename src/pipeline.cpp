@@ -5,8 +5,7 @@
 #include <thread>
 
 VideoPipeline::VideoPipeline()
-    : running_(false), width_(1280), height_(720), fps_(30), bitrate_(2000000),
-      rtspPort_(8554), captureFpsCounter_(0), convertFpsCounter_(0),
+    : running_(false), captureFpsCounter_(0), convertFpsCounter_(0),
       encodeFpsCounter_(0), streamFpsCounter_(0) {
     lastFpsTime_ = std::chrono::steady_clock::now();
 }
@@ -15,21 +14,18 @@ VideoPipeline::~VideoPipeline() {
     stop();
 }
 
-bool VideoPipeline::start(int deviceIndex, int width, int height, int fps, int bitrate) {
+bool VideoPipeline::start(const Config& config) {
     if (running_) {
         return false;
     }
 
-    width_ = width;
-    height_ = height;
-    fps_ = fps;
-    bitrate_ = bitrate;
+    config_ = config;
 
     captureQueue_.setBlocking(false);
     yuvQueue_.setBlocking(false);
     h264Queue_.setBlocking(false);
 
-    webcam_ = std::make_unique<WebcamCapture>(WebcamConfig{deviceIndex, width, height, PixelFormat::MJPG, fps});
+    webcam_ = std::make_unique<WebcamCapture>(WebcamConfig{config.deviceIndex, config.width, config.height, config.pixelFormat, config.fps});
     if (!webcam_->isOpened()) {
         std::cerr << "Failed to open camera" << std::endl;
         return false;
@@ -38,19 +34,19 @@ bool VideoPipeline::start(int deviceIndex, int width, int height, int fps, int b
     webcam_->startCapture();
 
     converter_ = std::unique_ptr<YuvConverter>(new YuvConverter());
-    if (!converter_->init(width, height)) {
+    if (!converter_->init(config.width, config.height)) {
         std::cerr << "Failed to initialize YUV converter" << std::endl;
         return false;
     }
 
     encoder_ = std::unique_ptr<H264Encoder>(new H264Encoder());
-    if (!encoder_->init(width, height, fps, bitrate)) {
+    if (!encoder_->init(config.width, config.height, config.fps, config.bitrate)) {
         std::cerr << "Failed to initialize H264 encoder" << std::endl;
         return false;
     }
 
     rtspServer_ = std::unique_ptr<RtspServer>(new RtspServer());
-    if (!rtspServer_->init(rtspPort_, encoder_->getSPS(), encoder_->getPPS())) {
+    if (!rtspServer_->init(config.rtspPort, encoder_->getSPS(), encoder_->getPPS())) {
         std::cerr << "Failed to initialize RTSP server" << std::endl;
         return false;
     }
@@ -117,7 +113,7 @@ void VideoPipeline::convertLoop() {
             continue;
         }
 
-        std::vector<uint8_t> yuvData(YuvConverter::calculateI420Size(width_, height_));
+        std::vector<uint8_t> yuvData(YuvConverter::calculateI420Size(config_.width, config_.height));
 
         bool success = false;
         if (frame.isJpeg) {
