@@ -56,6 +56,7 @@ private:
   struct v4l2_format v4l2Format;
   bool isStreaming;
   std::string devicePath;
+  int deviceIndex_;
   bool useMplane;
 
   bool initDevice(int deviceIndex);

@@ -29,6 +29,7 @@ static uint32_t pixelFormatToV4L2(PixelFormat fmt) {
         case PixelFormat::NV12: return V4L2_PIX_FMT_NV12;
         case PixelFormat::NV21: return V4L2_PIX_FMT_NV21;
         case PixelFormat::H264: return V4L2_PIX_FMT_H264;
+        case PixelFormat::I420: return V4L2_PIX_FMT_YVU420;
         default: return V4L2_PIX_FMT_MJPEG;
     }
 }
@@ -42,6 +43,7 @@ static PixelFormat v4l2ToPixelFormat(uint32_t v4l2Fmt) {
         case V4L2_PIX_FMT_NV12: return PixelFormat::NV12;
         case V4L2_PIX_FMT_NV21: return PixelFormat::NV21;
         case V4L2_PIX_FMT_H264: return PixelFormat::H264;
+        case V4L2_PIX_FMT_YVU420: return PixelFormat::I420;
         default: return PixelFormat::UNKNOWN;
     }
 }
@@ -53,6 +55,7 @@ static const char* pixelFormatToString(PixelFormat fmt) {
         case PixelFormat::NV12: return "NV12";
         case PixelFormat::NV21: return "NV21";
         case PixelFormat::H264: return "H264";
+        case PixelFormat::I420: return "I420";
         default: return "UNKNOWN";
     }
 }
@@ -79,7 +82,7 @@ int V4L2Capture::xioctl(int req, void* arg) const {
 
 V4L2Capture::V4L2Capture(int deviceIndex, int width, int height, PixelFormat format)
     : WebcamCaptureImpl(width, height, format), fd(-1), n_buffers(0), current_buffer_index(-1),
-      isStreaming(false), useMplane(false) {
+      isStreaming(false), deviceIndex_(deviceIndex), useMplane(false) {
     memset(buffers, 0, sizeof(buffers));
     open(deviceIndex);
 }
@@ -127,6 +130,7 @@ bool V4L2Capture::initDevice(int deviceIndex) {
     }
 
     devicePath = devPath;
+    deviceIndex_ = deviceIndex;
 
     struct v4l2_capability cap;
     if (xioctl(VIDIOC_QUERYCAP, &cap) < 0) {
@@ -471,6 +475,11 @@ void V4L2Capture::printInfo() const {
     std::cout << "  Resolution: " << width << "x" << height << std::endl;
     std::cout << "  Format: " << pixelFormatToString(pixelFormat) << std::endl;
     std::cout << "  Mode: " << (useMplane ? "MPLANE" : "PLANE") << std::endl;
+    std::cout << "  Supported formats: " << std::endl;
+    std::vector<PixelFormat> formats = getSupportedFormats(deviceIndex_);
+    for (const auto& format : formats) {
+        std::cout << "    " << pixelFormatToString(format) << std::endl;
+    }
 }
 
 int V4L2Capture::getDeviceCount() {
@@ -535,9 +544,7 @@ std::vector<PixelFormat> V4L2Capture::getSupportedFormats(int deviceIndex) {
 
     while (ioctl(fd, VIDIOC_ENUM_FMT, &fmtdesc) >= 0) {
         PixelFormat fmt = v4l2ToPixelFormat(fmtdesc.pixelformat);
-        if (fmt != PixelFormat::UNKNOWN) {
-            formats.push_back(fmt);
-        }
+        formats.push_back(fmt);
         fmtdesc.index++;
     }
 
@@ -545,17 +552,15 @@ std::vector<PixelFormat> V4L2Capture::getSupportedFormats(int deviceIndex) {
     fmtdesc.index = 0;
     while (ioctl(fd, VIDIOC_ENUM_FMT, &fmtdesc) >= 0) {
         PixelFormat fmt = v4l2ToPixelFormat(fmtdesc.pixelformat);
-        if (fmt != PixelFormat::UNKNOWN) {
-            bool found = false;
-            for (const auto& f : formats) {
-                if (f == fmt) {
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                formats.push_back(fmt);
-            }
+        bool found = false;
+        for (const auto& f : formats) {
+          if (f == fmt) {
+            found = true;
+            break;
+          }
+        }
+        if (!found) {
+          formats.push_back(fmt);
         }
         fmtdesc.index++;
     }

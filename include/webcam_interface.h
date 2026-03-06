@@ -27,6 +27,7 @@ enum class PixelFormat {
     NV12,
     NV21,
     H264,
+    I420,
     UNKNOWN
 };
 

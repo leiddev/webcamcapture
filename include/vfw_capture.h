@@ -43,6 +43,7 @@ private:
   CAPSTATUS status;
   bool isConnected;
   std::string deviceName;
+  int deviceIndex_;
   std::unique_ptr<FrameQueue<WebcamFrame>> frameQueue_;
 
   bool initCapture(int deviceIndex);
