@@ -28,8 +28,8 @@ public:
   double get(int propId) const override;
   bool set(int propId, double value) override;
 
-  bool setFormat(PixelFormat format) override;
-  PixelFormat getFormat() const override { return pixelFormat; }
+  bool setFormat(PixelFormat format);
+  PixelFormat getFormat() const { return pixelFormat; }
 
   void printInfo() const override;
 
