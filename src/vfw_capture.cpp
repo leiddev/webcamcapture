@@ -100,10 +100,10 @@ LRESULT CALLBACK FrameCallbackProc(HWND hWnd, LPVIDEOHDR lpVHdr) {
 }
 
 VFWCapture::VFWCapture(const WebcamConfig& config)
-    : WebcamCaptureImpl(config), hwnd(nullptr), isConnected(false), deviceIndex_(config.deviceIndex) {
+    : WebcamCaptureImpl(config), hwnd(nullptr), isConnected(false) {
     frameQueue_ = std::make_unique<FrameQueue<WebcamFrame>>(10);
     InitCommonControls();
-    open(config.deviceIndex);
+    open();
 }
 
 VFWCapture::~VFWCapture() {
@@ -125,7 +125,7 @@ void VFWCapture::cleanup() {
     isConnected = false;
 }
 
-bool VFWCapture::initCapture(int deviceIndex) {
+bool VFWCapture::initCapture() {
     char capWndClass[] = "CapVfwClass";
     WNDCLASSEX wc = {0};
     wc.cbSize = sizeof(WNDCLASSEX);
@@ -206,15 +206,14 @@ bool VFWCapture::initCapture(int deviceIndex) {
     std::cout << "VFW: Using format " << pixelFormatToString(pixelFormat) << std::endl;
 
     deviceName = "Camera " + std::to_string(deviceIndex);
-    deviceIndex_ = deviceIndex;
     isConnected = true;
 
     return true;
 }
 
-bool VFWCapture::open(int deviceIndex) {
+bool VFWCapture::open() {
     release();
-    return initCapture(deviceIndex);
+    return initCapture();
 }
 
 void VFWCapture::release() {
@@ -428,7 +427,7 @@ void VFWCapture::printInfo() const {
     std::cout << "  Format: " << pixelFormatToString(pixelFormat) << std::endl;
     std::cout << "  FPS: 30" << std::endl;
     std::cout << "  Supported formats:" << std::endl;
-    std::vector<PixelFormat> formats = getSupportedFormats(deviceIndex_);
+    std::vector<PixelFormat> formats = getSupportedFormats(deviceIndex);
     for (const auto& format : formats) {
         std::cout << "    " << pixelFormatToString(format) << std::endl;
     }

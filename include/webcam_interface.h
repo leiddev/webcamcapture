@@ -60,10 +60,11 @@ struct WebcamConfig {
 class WebcamCaptureImpl {
 public:
     explicit WebcamCaptureImpl(const WebcamConfig& config = WebcamConfig())
-        : width(config.width), height(config.height), fps(config.fps), pixelFormat(config.format) {}
+        : deviceIndex(config.deviceIndex), width(config.width), height(config.height),
+          fps(config.fps), pixelFormat(config.format) {}
     virtual ~WebcamCaptureImpl() {}
 
-    virtual bool open(int deviceIndex) = 0;
+    virtual bool open() = 0;
     virtual bool isOpened() const = 0;
     virtual void release() = 0;
 
@@ -83,6 +84,7 @@ public:
     static bool getDeviceInfo(int index, std::string& name, std::string& path) { return false; }
 
 protected:
+    int deviceIndex;
     int width;
     int height;
     int fps;

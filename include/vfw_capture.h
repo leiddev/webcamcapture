@@ -14,7 +14,7 @@ public:
   explicit VFWCapture(const WebcamConfig& config = WebcamConfig());
   ~VFWCapture() override;
 
-  bool open(int deviceIndex) override;
+  bool open() override;
   bool isOpened() const override { return hwnd != nullptr; }
   void release() override;
 
@@ -43,10 +43,9 @@ private:
   CAPSTATUS status;
   bool isConnected;
   std::string deviceName;
-  int deviceIndex_;
   std::unique_ptr<FrameQueue<WebcamFrame>> frameQueue_;
 
-  bool initCapture(int deviceIndex);
+  bool initCapture();
   void cleanup();
 };
 

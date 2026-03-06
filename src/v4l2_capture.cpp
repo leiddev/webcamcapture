@@ -82,18 +82,18 @@ int V4L2Capture::xioctl(int req, void* arg) const {
 
 V4L2Capture::V4L2Capture(const WebcamConfig& config)
     : WebcamCaptureImpl(config), fd(-1), n_buffers(0), current_buffer_index(-1),
-      isStreaming(false), deviceIndex_(config.deviceIndex), useMplane(false) {
+      isStreaming(false), useMplane(false) {
     memset(buffers, 0, sizeof(buffers));
-    open(config.deviceIndex);
+    open();
 }
 
 V4L2Capture::~V4L2Capture() {
     release();
 }
 
-bool V4L2Capture::open(int deviceIndex) {
+bool V4L2Capture::open() {
     release();
-    return initDevice(deviceIndex);
+    return initDevice();
 }
 
 void V4L2Capture::release() {
@@ -119,7 +119,7 @@ void V4L2Capture::cleanupBuffers() {
     current_buffer_index = -1;
 }
 
-bool V4L2Capture::initDevice(int deviceIndex) {
+bool V4L2Capture::initDevice() {
     char devPath[32];
     snprintf(devPath, sizeof(devPath), "/dev/video%d", deviceIndex);
 
@@ -130,7 +130,6 @@ bool V4L2Capture::initDevice(int deviceIndex) {
     }
 
     devicePath = devPath;
-    deviceIndex_ = deviceIndex;
 
     struct v4l2_capability cap;
     if (xioctl(VIDIOC_QUERYCAP, &cap) < 0) {
@@ -476,7 +475,7 @@ void V4L2Capture::printInfo() const {
     std::cout << "  Format: " << pixelFormatToString(pixelFormat) << std::endl;
     std::cout << "  Mode: " << (useMplane ? "MPLANE" : "PLANE") << std::endl;
     std::cout << "  Supported formats: " << std::endl;
-    std::vector<PixelFormat> formats = getSupportedFormats(deviceIndex_);
+    std::vector<PixelFormat> formats = getSupportedFormats(deviceIndex);
     for (const auto& format : formats) {
         std::cout << "    " << pixelFormatToString(format) << std::endl;
     }

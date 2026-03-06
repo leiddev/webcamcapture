@@ -17,7 +17,7 @@ public:
   explicit V4L2Capture(const WebcamConfig& config = WebcamConfig());
   ~V4L2Capture() override;
 
-  bool open(int deviceIndex) override;
+  bool open() override;
   bool isOpened() const override { return fd >= 0; }
   void release() override;
 
@@ -56,10 +56,9 @@ private:
   struct v4l2_format v4l2Format;
   bool isStreaming;
   std::string devicePath;
-  int deviceIndex_;
   bool useMplane;
 
-  bool initDevice(int deviceIndex);
+  bool initDevice();
   bool configureFormat(int width, int height, PixelFormat format);
   bool startStreaming();
   bool stopStreaming();
