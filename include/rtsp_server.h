@@ -40,12 +40,14 @@ class H264OnDemandServerMediaSubsession : public OnDemandServerMediaSubsession {
 public:
     static H264OnDemandServerMediaSubsession* createNew(UsageEnvironment& env,
                                                         StreamReplicator* replicator,
-                                                        int width, int height);
+                                                        int width, int height,
+                                                        unsigned estBitrate);
 
 protected:
     H264OnDemandServerMediaSubsession(UsageEnvironment& env,
                                       StreamReplicator* replicator,
-                                      int width, int height);
+                                      int width, int height,
+                                      unsigned estBitrate);
     virtual ~H264OnDemandServerMediaSubsession();
 
     virtual FramedSource* createNewStreamSource(unsigned clientSessionId, unsigned& estBitrate);
@@ -56,6 +58,7 @@ private:
     StreamReplicator* replicator_;
     int width_;
     int height_;
+    unsigned estBitrate_;
 };
 
 class RtspServer {
@@ -65,7 +68,10 @@ public:
 
     bool init(int port = 8554,
               const std::vector<uint8_t>& sps = {},
-              const std::vector<uint8_t>& pps = {});
+              const std::vector<uint8_t>& pps = {},
+              int width = 640,
+              int height = 480,
+              unsigned estBitrate = 2000000);
 
     void setVideoSource(FrameQueue<H264Encoder::EncodedFrame>* queue);
     void start();
@@ -98,6 +104,9 @@ private:
 
     std::vector<uint8_t> sps_;
     std::vector<uint8_t> pps_;
+    unsigned estBitrate_;
+    int width_;
+    int height_;
 };
 
 #endif // RTSP_SERVER_H
