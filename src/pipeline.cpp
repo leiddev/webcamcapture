@@ -46,7 +46,7 @@ bool VideoPipeline::start(const Config& config) {
     }
 
     rtspServer_ = std::unique_ptr<RtspServer>(new RtspServer());
-    if (!rtspServer_->init(config.rtspPort, encoder_->getSPS(), encoder_->getPPS())) {
+    if (!rtspServer_->init(config.rtspPort, encoder_->getSPS(), encoder_->getPPS(), config_.width, config_.height, config.bitrate)) {
         std::cerr << "Failed to initialize RTSP server" << std::endl;
         return false;
     }

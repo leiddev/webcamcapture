@@ -94,22 +94,22 @@ void H264FramedSource::deliverFrame() {
 }
 
 H264OnDemandServerMediaSubsession::H264OnDemandServerMediaSubsession(
-    UsageEnvironment& env, StreamReplicator* replicator, int width, int height)
+    UsageEnvironment& env, StreamReplicator* replicator, int width, int height, unsigned estBitrate)
     : OnDemandServerMediaSubsession(env, True),
-      replicator_(replicator), width_(width), height_(height) {
+      replicator_(replicator), width_(width), height_(height), estBitrate_(estBitrate) {
 }
 
 H264OnDemandServerMediaSubsession::~H264OnDemandServerMediaSubsession() {
 }
 
 H264OnDemandServerMediaSubsession* H264OnDemandServerMediaSubsession::createNew(
-    UsageEnvironment& env, StreamReplicator* replicator, int width, int height) {
-    return new H264OnDemandServerMediaSubsession(env, replicator, width, height);
+    UsageEnvironment& env, StreamReplicator* replicator, int width, int height, unsigned estBitrate) {
+    return new H264OnDemandServerMediaSubsession(env, replicator, width, height, estBitrate);
 }
 
 FramedSource* H264OnDemandServerMediaSubsession::createNewStreamSource(
     unsigned clientSessionId, unsigned& estBitrate) {
-    estBitrate = 2000000;
+    estBitrate = estBitrate_;
 
     if (!replicator_) {
         return nullptr;
@@ -132,7 +132,8 @@ RtspServer::RtspServer()
     : env_(nullptr), rtspServer_(nullptr), session_(nullptr),
       videoSource_(nullptr), subsession_(nullptr), rtpSink_(nullptr),
       frameQueue_(nullptr), rtspPort_(8554), running_(false), scheduler_(nullptr),
-      eventLoopRunning_(false), eventLoopWatchVariable_(0), cleanupDone_(false) {
+      eventLoopRunning_(false), eventLoopWatchVariable_(0), cleanupDone_(false),
+      width_(640), height_(480), estBitrate_(2000000) {
     replicator_ = nullptr;
 }
 
@@ -140,10 +141,13 @@ RtspServer::~RtspServer() {
     stop();
 }
 
-bool RtspServer::init(int port, const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) {
+bool RtspServer::init(int port, const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps, int width, int height, unsigned estBitrate) {
     rtspPort_ = port;
     sps_ = sps;
     pps_ = pps;
+    estBitrate_ = estBitrate;
+    width_ = width;
+    height_ = height;
 
     scheduler_ = BasicTaskScheduler::createNew();
     env_ = BasicUsageEnvironment::createNew(*scheduler_);
@@ -154,7 +158,9 @@ bool RtspServer::init(int port, const std::vector<uint8_t>& sps, const std::vect
         return false;
     }
 
-    OutPacketBuffer::maxSize = 2000000;
+    // Auto calculate buffer size: buffer 4 seconds of video data
+    unsigned int bufferSize = static_cast<unsigned int>(estBitrate * 4 / 8);
+    OutPacketBuffer::maxSize = bufferSize;
 
     return true;
 }
@@ -173,14 +179,16 @@ void RtspServer::start() {
         return;
     }
 
-    OutPacketBuffer::maxSize = 2000000;
+    // Auto calculate buffer size: buffer 4 seconds of video data
+    unsigned int bufferSize = static_cast<unsigned int>(estBitrate_ * 4 / 8);
+    OutPacketBuffer::maxSize = bufferSize;
 
     videoSource_ = H264FramedSource::createNew(*env_, frameQueue_);
 
     // Replicate the input stream so multiple RTSP clients don't contend on one FramedSource.
     replicator_ = StreamReplicator::createNew(*env_, videoSource_, False);
 
-    subsession_ = H264OnDemandServerMediaSubsession::createNew(*env_, replicator_, 1280, 720);
+    subsession_ = H264OnDemandServerMediaSubsession::createNew(*env_, replicator_, width_, height_, estBitrate_);
 
     session_ = ServerMediaSession::createNew(*env_, "live", "Camera Stream",
                                               "Live H264 Video Stream", True);

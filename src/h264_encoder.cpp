@@ -39,6 +39,7 @@ bool H264Encoder::init(int width, int height, int fps, int bitrate) {
 
     param_.rc.i_rc_method = X264_RC_ABR;
     param_.rc.i_vbv_max_bitrate = (int)((bitrate * 1.2) / 1000);
+    param_.rc.i_vbv_buffer_size = (int)((bitrate * 1.2) / 1000);;
     param_.rc.i_bitrate = bitrate / 1000;
 
     param_.i_keyint_max = fps * 2;
