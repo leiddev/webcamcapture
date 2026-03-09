@@ -4,8 +4,8 @@
 #include <sstream>
 #include <iomanip>
 
-// live555 H.264 byte-stream framer
-#include "H264VideoStreamFramer.hh"
+// live555 H.264 discrete framer (for individually delivered NAL units)
+#include "H264VideoStreamDiscreteFramer.hh"
 
 H264FramedSource::H264FramedSource(UsageEnvironment& env,
                                    FrameQueue<H264Encoder::EncodedFrame>* frameQueue)
@@ -130,9 +130,9 @@ FramedSource* H264OnDemandServerMediaSubsession::createNewStreamSource(
 
     FramedSource* replica = replicator_->createStreamReplica();
 
-    // Use H264VideoStreamFramer to parse AnnexB byte stream (H.264 raw stream with start codes).
-    // Reference: live555's H264VideoFileServerMediaSubsession implementation.
-    return H264VideoStreamFramer::createNew(envir(), replica);
+    // Use H264VideoStreamDiscreteFramer to receive individual NAL units (bare payload, no start codes).
+    // Each deliverFrame() call delivers exactly one NAL unit, matching the encoder's push节奏.
+    return H264VideoStreamDiscreteFramer::createNew(envir(), replica, False);
 }
 
 RTPSink* H264OnDemandServerMediaSubsession::createNewRTPSink(

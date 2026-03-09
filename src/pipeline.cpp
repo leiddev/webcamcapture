@@ -145,23 +145,25 @@ void VideoPipeline::encodeLoop() {
             continue;
         }
 
-        auto encoded = encoder_->encode(yuvData.data());
-        if (!encoded.data) {
+        auto nals = encoder_->encodeNals(yuvData.data());
+        if (nals.empty()) {
             continue;
         }
 
-        // Drop the oldest frame only when the queue is critically full (> 25/30 frames).
-        // A small backlog is normal; only discard under sustained back-pressure.
-        if (h264Queue_.size() > 25) {
-            H264Encoder::EncodedFrame dropped;
-            h264Queue_.tryPop(dropped);
-            if (dropped.data) {
-                delete[] dropped.data;
+        for (auto& nal : nals) {
+            // Drop the oldest NAL only when the queue is critically full (> 25/60).
+            // A small backlog is normal; only discard under sustained back-pressure.
+            if (h264Queue_.size() > 25) {
+                H264Encoder::EncodedFrame dropped;
+                h264Queue_.tryPop(dropped);
+                if (dropped.data) {
+                    delete[] dropped.data;
+                }
+                encodeDropCounter_++;
             }
-            encodeDropCounter_++;
-        }
 
-        h264Queue_.tryPush(std::move(encoded));
+            h264Queue_.tryPush(std::move(nal));
+        }
         encodeFpsCounter_++;
     }
 

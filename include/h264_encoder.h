@@ -28,6 +28,7 @@ public:
     void close();
 
     EncodedFrame encode(const uint8_t* i420Data);
+    std::vector<EncodedFrame> encodeNals(const uint8_t* i420Data);
     void release(EncodedFrame& frame);
 
     std::vector<uint8_t> getSPS() const { return sps_; }
