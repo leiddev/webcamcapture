@@ -15,16 +15,69 @@
 #include <sys/stat.h>
 #endif
 
+// Convert one RGB pixel to limited-range YUV (BT.601) using integer arithmetic.
+//
+// - Input:  `r`, `g`, `b` in [0, 255].
+// - Output: `y` in [16, 235], `u`/`v` in [16, 240] (centered at 128).
+//
+// Note:
+// - The coefficients (66, 129, 25, etc.) are BT.601 weights scaled by 256.
+// - This stays fully integer-based with proper rounding (fast for per-pixel paths).
 inline void RGBtoYUV(uint8_t r, uint8_t g, uint8_t b, uint8_t& y, uint8_t& u, uint8_t& v) {
     y = ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16;
     u = ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128;
     v = ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128;
 }
 
+static FT_UInt decodeUTF8(const std::string& text, size_t& pos) {
+    // Decode one Unicode code point from a UTF-8 string.
+    //
+    // - Input:  `text` in UTF-8, and `pos` pointing to the first byte of the next character.
+    // - Output: Returns the decoded Unicode code point (as FT_UInt) and advances `pos`
+    //           to the start byte of the following UTF-8 character.
+    //
+    // UTF-8 byte patterns:
+    // - 0xxxxxxx                          : 1-byte ASCII
+    // - 110xxxxx 10xxxxxx                 : 2-byte sequence
+    // - 1110xxxx 10xxxxxx 10xxxxxx        : 3-byte sequence
+    // - 11110xxx 10xxxxxx 10xxxxxx 10xxxxxx : 4-byte sequence
+    //
+    // Note:
+    // - This function is intentionally lightweight for OSD text rendering.
+    // - On invalid leading bytes, it falls back to consuming 1 byte and returning it.
+    unsigned char c = text[pos];
+    if (c < 0x80) {
+        return text[pos++];
+    }
+
+    FT_UInt codepoint;
+    size_t remaining;
+
+    if ((c & 0xE0) == 0xC0) {
+        remaining = 1;
+        codepoint = c & 0x1F;
+    } else if ((c & 0xF0) == 0xE0) {
+        remaining = 2;
+        codepoint = c & 0x0F;
+    } else if ((c & 0xF8) == 0xF0) {
+        remaining = 3;
+        codepoint = c & 0x07;
+    } else {
+        return text[pos++];
+    }
+
+    for (size_t i = 0; i < remaining; ++i) {
+        codepoint = (codepoint << 6) | (text[++pos] & 0x3F);
+    }
+    ++pos; // <-- advance to next UTF-8 character start
+    return codepoint;
+}
+
 OsdRenderer::OsdRenderer() : initialized_(false), ftLibrary_(nullptr), ftFace_(nullptr), rgbaBuffer_(nullptr) {
     for (int i = 0; i < kCacheSize; ++i) {
         cacheKeys_[i] = 0xFFFFFFFF;
         cacheAge_[i] = 0;
+        yuvCache_[i] = { 0, 0, 0 };
     }
 }
 
@@ -68,6 +121,7 @@ std::string OsdRenderer::getDefaultFontPath() {
     return "";
 #else
     const char* fontPaths[] = {
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
         "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
@@ -147,8 +201,8 @@ void OsdRenderer::renderTextToRGBA() {
 
     int minX = penX, maxX = penX, minY = posY_, maxY = posY_ + fontSize_;
 
-    for (size_t i = 0; i < text_.size(); ++i) {
-        unsigned int charCode = static_cast<unsigned char>(text_[i]);
+    for (size_t i = 0; i < text_.size(); ) {
+        FT_UInt charCode = decodeUTF8(text_, i);
 
         if (FT_Load_Char(face, charCode, FT_LOAD_RENDER)) {
             continue;
@@ -188,14 +242,15 @@ void OsdRenderer::renderTextToRGBA() {
 }
 
 void OsdRenderer::getYUVFromCache(uint8_t r, uint8_t g, uint8_t b, uint8_t& y, uint8_t& u, uint8_t& v) {
-    // LRU cache for RGB to YUV conversion
-    // cacheKeys_: stores RGB key packed as 0xRRGGBB
-    // cacheAge_: 0 = oldest (will be evicted), kCacheSize-1 = most recently used
+    // LRU cache for RGB -> YUV conversion.
+    //
+    // - `cacheKeys_`: packed RGB key as 0xRRGGBB
+    // - `cacheAge_`:  0 = oldest (evict first), kCacheSize-1 = most recently used
     //
     // Algorithm:
-    // 1. Check cache hit: linear search through cacheKeys_
-    // 2. On hit: return cached YUV, update ages (decrement all, set hit entry to max)
-    // 3. On miss: compute YUV, find oldest entry (age=0), replace it, update ages
+    // - Check cache hit: linear search over `cacheKeys_`
+    // - On hit: return cached YUV and refresh ages (decrement newer entries, set hit to max)
+    // - On miss: compute YUV, evict the oldest entry (age=0), insert, then refresh ages
 
     uint32_t key = (static_cast<uint32_t>(r) << 16) | (static_cast<uint32_t>(g) << 8) | b;
 
