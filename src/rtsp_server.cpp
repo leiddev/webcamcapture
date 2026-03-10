@@ -131,7 +131,7 @@ FramedSource* H264OnDemandServerMediaSubsession::createNewStreamSource(
     FramedSource* replica = replicator_->createStreamReplica();
 
     // Use H264VideoStreamDiscreteFramer to receive individual NAL units (bare payload, no start codes).
-    // Each deliverFrame() call delivers exactly one NAL unit, matching the encoder's push节奏.
+    // Each deliverFrame() call delivers exactly one NAL unit, matching the encoder's push.
     return H264VideoStreamDiscreteFramer::createNew(envir(), replica, False);
 }
 

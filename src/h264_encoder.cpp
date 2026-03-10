@@ -10,6 +10,7 @@ H264Encoder::H264Encoder()
       initialized_(false), frameCount_(0), forceKeyFrame_(false) {
     x264_picture_init(&picIn_);
     x264_picture_init(&picOut_);
+    x264_param_default(&param_);
 }
 
 H264Encoder::~H264Encoder() {
@@ -23,7 +24,7 @@ bool H264Encoder::init(int width, int height, int fps, int bitrate) {
     bitrate_ = bitrate;
 
     x264_param_default(&param_);
-    if (x264_param_default_preset(&param_, "veryfast", "zerolatency") < 0) {
+    if (x264_param_default_preset(&param_, "fast", "zerolatency") < 0) {
       std::cerr << "x264_param_default_preset failed" << std::endl;
       return false;
     }
@@ -38,13 +39,12 @@ bool H264Encoder::init(int width, int height, int fps, int bitrate) {
     param_.i_fps_den = 1;
 
     param_.rc.i_rc_method = X264_RC_ABR;
-    param_.rc.i_vbv_max_bitrate = bitrate / 1000;
-    param_.rc.i_vbv_buffer_size = bitrate / 1000 * 2;
-    param_.rc.i_bitrate = bitrate / 1000;
+    param_.rc.i_vbv_max_bitrate = static_cast<unsigned int>(bitrate / 1000);
+    param_.rc.i_vbv_buffer_size = static_cast<unsigned int>(bitrate / 1000 * 3);
+    param_.rc.i_bitrate = static_cast<unsigned int>(bitrate / 1000);
 
-    param_.i_keyint_max = fps * 2;
-    param_.i_keyint_min = fps;
-    param_.b_intra_refresh = 1;
+    param_.i_keyint_max = fps * 4;
+    param_.i_keyint_min = fps * 2;
     param_.i_frame_total = 0;
 
     // Output AVCC format (with 4-byte length prefix) for DiscreteFramer.

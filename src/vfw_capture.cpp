@@ -161,9 +161,6 @@ bool VFWCapture::initCapture() {
     capDriverGetCaps(hwnd, &driverCaps, sizeof(CAPDRIVERCAPS));
     capGetStatus(hwnd, &status, sizeof(CAPSTATUS));
 
-    width = status.uiImageWidth;
-    height = status.uiImageHeight;
-
     g_capWnd = hwnd;
     g_frameQueue = frameQueue_.get();
 
