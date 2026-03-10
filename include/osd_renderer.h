@@ -24,7 +24,16 @@ public:
 
 private:
     void renderTextToRGBA();
-    void blendPixel(int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t alpha, uint8_t* yuv, int width);
+    void getYUVFromCache(uint8_t r, uint8_t g, uint8_t b, uint8_t& y, uint8_t& u, uint8_t& v);
+
+    struct YUVValue {
+        uint8_t y, u, v;
+    };
+
+    static constexpr int kCacheSize = 16;
+    uint32_t cacheKeys_[kCacheSize];
+    YUVValue yuvCache_[kCacheSize];
+    uint8_t cacheAge_[kCacheSize];
 
     bool initialized_ = false;
     void* ftLibrary_ = nullptr;

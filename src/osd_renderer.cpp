@@ -15,7 +15,17 @@
 #include <sys/stat.h>
 #endif
 
+inline void RGBtoYUV(uint8_t r, uint8_t g, uint8_t b, uint8_t& y, uint8_t& u, uint8_t& v) {
+    y = ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16;
+    u = ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128;
+    v = ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128;
+}
+
 OsdRenderer::OsdRenderer() : initialized_(false), ftLibrary_(nullptr), ftFace_(nullptr), rgbaBuffer_(nullptr) {
+    for (int i = 0; i < kCacheSize; ++i) {
+        cacheKeys_[i] = 0xFFFFFFFF;
+        cacheAge_[i] = 0;
+    }
 }
 
 OsdRenderer::~OsdRenderer() {
@@ -153,17 +163,19 @@ void OsdRenderer::renderTextToRGBA() {
         if (by < minY) minY = by;
         if (by + static_cast<int>(bm->rows) > maxY) maxY = by + static_cast<int>(bm->rows);
 
-        for (unsigned int row = 0; row < static_cast<unsigned int>(bm->rows); ++row) {
-            for (unsigned int col = 0; col < static_cast<unsigned int>(bm->width); ++col) {
-                int x = bx + static_cast<int>(col);
-                int y = by + static_cast<int>(row);
+        for (unsigned int row = 0; row < bm->rows; ++row) {
+            for (unsigned int col = 0; col < bm->width; ++col) {
+                int x = bx + col;
+                int y = by + row;
                 if (x >= 0 && x < maxWidth_ && y >= 0 && y < maxHeight_) {
                     int idx = (y * maxWidth_ + x) * 4;
                     uint8_t alpha = bm->buffer[row * bm->width + col];
-                    rgbaBuffer_[idx + 0] = colorR_;
-                    rgbaBuffer_[idx + 1] = colorG_;
-                    rgbaBuffer_[idx + 2] = colorB_;
-                    rgbaBuffer_[idx + 3] = alpha;
+                    if (alpha > 0) {
+                        rgbaBuffer_[idx + 0] = colorR_;
+                        rgbaBuffer_[idx + 1] = colorG_;
+                        rgbaBuffer_[idx + 2] = colorB_;
+                        rgbaBuffer_[idx + 3] = alpha;
+                    }
                 }
             }
         }
@@ -175,29 +187,54 @@ void OsdRenderer::renderTextToRGBA() {
     renderHeight_ = maxY - minY;
 }
 
-void OsdRenderer::blendPixel(int x, int y, uint8_t r, uint8_t g, uint8_t b, uint8_t alpha, uint8_t* yuv, int width) {
-    if (x < 0 || x >= width || y < 0 || y >= maxHeight_) return;
+void OsdRenderer::getYUVFromCache(uint8_t r, uint8_t g, uint8_t b, uint8_t& y, uint8_t& u, uint8_t& v) {
+    // LRU cache for RGB to YUV conversion
+    // cacheKeys_: stores RGB key packed as 0xRRGGBB
+    // cacheAge_: 0 = oldest (will be evicted), kCacheSize-1 = most recently used
+    //
+    // Algorithm:
+    // 1. Check cache hit: linear search through cacheKeys_
+    // 2. On hit: return cached YUV, update ages (decrement all, set hit entry to max)
+    // 3. On miss: compute YUV, find oldest entry (age=0), replace it, update ages
 
-    int yIdx = y * width + x;
-    int uvWidth = width / 2;
+    uint32_t key = (static_cast<uint32_t>(r) << 16) | (static_cast<uint32_t>(g) << 8) | b;
 
-    uint8_t oldY = yuv[yIdx];
-    uint8_t oldU = yuv[width * maxHeight_ + (y / 2) * uvWidth + (x / 2)];
-    uint8_t oldV = yuv[width * maxHeight_ + width * maxHeight_ / 4 + (y / 2) * uvWidth + (x / 2)];
+    for (int i = 0; i < kCacheSize; ++i) {
+        if (cacheKeys_[i] == key) {
+            y = yuvCache_[i].y;
+            u = yuvCache_[i].u;
+            v = yuvCache_[i].v;
 
-    float a = alpha / 255.0f;
-    float aInv = 1.0f - a;
-
-    uint8_t newY = static_cast<uint8_t>(a * r + aInv * oldY);
-    uint8_t newU = static_cast<uint8_t>(a * g + aInv * oldU);
-    uint8_t newV = static_cast<uint8_t>(a * b + aInv * oldV);
-
-    yuv[yIdx] = newY;
-    if ((x % 2 == 0) && (y % 2 == 0)) {
-        int uvIdx = width * maxHeight_ + (y / 2) * uvWidth + (x / 2);
-        yuv[uvIdx] = newU;
-        yuv[width * maxHeight_ + width * maxHeight_ / 4 + uvIdx] = newV;
+            for (int j = 0; j < kCacheSize; ++j) {
+                if (cacheAge_[j] > cacheAge_[i]) {
+                    cacheAge_[j]--;
+                }
+            }
+            cacheAge_[i] = kCacheSize - 1;
+            return;
+        }
     }
+
+    RGBtoYUV(r, g, b, y, u, v);
+
+    int evictIdx = 0;
+    for (int i = 1; i < kCacheSize; ++i) {
+        if (cacheAge_[i] < cacheAge_[evictIdx]) {
+            evictIdx = i;
+        }
+    }
+
+    cacheKeys_[evictIdx] = key;
+    yuvCache_[evictIdx].y = y;
+    yuvCache_[evictIdx].u = u;
+    yuvCache_[evictIdx].v = v;
+
+    for (int i = 0; i < kCacheSize; ++i) {
+        if (cacheAge_[i] > 0) {
+            cacheAge_[i]--;
+        }
+    }
+    cacheAge_[evictIdx] = kCacheSize - 1;
 }
 
 void OsdRenderer::overlayToI420(uint8_t* yuvData, int width, int height) {
@@ -219,15 +256,13 @@ void OsdRenderer::overlayToI420(uint8_t* yuvData, int width, int height) {
             uint8_t alpha = rgbaBuffer_[idx + 3];
 
             if (alpha > 16) {
-
                 if (frameX >= 0 && frameX < width && frameY >= 0 && frameY < height) {
                     uint8_t r = rgbaBuffer_[idx + 0];
                     uint8_t g = rgbaBuffer_[idx + 1];
                     uint8_t b = rgbaBuffer_[idx + 2];
 
-                    uint8_t Y = ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16;
-                    uint8_t U = ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128;
-                    uint8_t V = ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128;
+                    uint8_t Y, U, V;
+                    getYUVFromCache(r, g, b, Y, U, V);
 
                     int yIdx = frameY * width + frameX;
                     yuvData[yIdx] = Y;
