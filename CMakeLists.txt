@@ -11,6 +11,7 @@ include(3rdparty/libjpeg.cmake)
 include(3rdparty/libyuv.cmake)
 include(3rdparty/x264.cmake)
 include(3rdparty/live555.cmake)
+include(3rdparty/freetype.cmake)
 
 if(WIN32)
     add_definitions(-DPLATFORM_WINDOWS)
@@ -36,21 +37,22 @@ else()
     target_link_libraries(webcam ${CMAKE_THREAD_LIBS_INIT})
 endif()
 
-# 添加流水线模块
+# Add pipeline module
 add_library(pipeline STATIC
     src/yuv_converter.cpp
     src/h264_encoder.cpp
     src/rtsp_server.cpp
+    src/osd_renderer.cpp
     src/pipeline.cpp
 )
 
 target_include_directories(webcam PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_include_directories(pipeline PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(pipeline x264 libyuv libjpeg live555)
+target_link_libraries(pipeline x264 libyuv libjpeg live555 freetype)
 if(WIN32)
-    target_link_libraries(pipeline ws2_32)
+    target_link_libraries(pipeline ws2_32 shlwapi.lib)
 else()
-    target_link_libraries(pipeline dl)
+    target_link_libraries(pipeline dl z)
 endif()
 target_compile_definitions(pipeline PRIVATE NO_OPENSSL LIVEMEDIA_API=)
 

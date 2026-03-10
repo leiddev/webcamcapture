@@ -238,7 +238,7 @@ bool runRtspMode(const VideoPipeline::Config& config) {
 }
 
 int main(int argc, char* argv[]) {
-    bool rtspMode = false;
+    bool rtspMode = true;
     int deviceIndex = 0;
     int width = 1280;
     int height = 720;
@@ -277,6 +277,7 @@ int main(int argc, char* argv[]) {
         config.fps = fps;
         config.bitrate = bitrate;
         config.rtspPort = port;
+        config.enableOsd = true;
         return runRtspMode(config) ? 0 : -1;
     } else {
         WebcamConfig config;

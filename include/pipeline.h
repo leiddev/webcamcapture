@@ -11,6 +11,7 @@
 #include "yuv_converter.h"
 #include "h264_encoder.h"
 #include "rtsp_server.h"
+#include "osd_renderer.h"
 
 class VideoPipeline {
 public:
@@ -22,19 +23,25 @@ public:
         int fps = 30;
         int bitrate = 2000000;
         int rtspPort = 8554;
+        bool enableOsd = false;
+        std::string fontPath;
+        int fontSize = 24;
+        std::string osdTextFormat;
     };
 
     struct Stats {
         int captureFps;
         int convertFps;
+        int osdFps;
         int encodeFps;
         int streamFps;
         int captureQueueSize;
         int yuvQueueSize;
+        int osdQueueSize;
         int h264QueueSize;
-        int encodeDrop;     // frames dropped in encodeLoop (sustained back-pressure)
-        int streamDelivered;// cumulative frames delivered to live555 since last Stats call
-        int streamDrop;     // cumulative frames flushed in deliverFrame since last Stats call
+        int encodeDrop;
+        int streamDelivered;
+        int streamDrop;
     };
 
     VideoPipeline();
@@ -52,19 +59,23 @@ public:
 private:
     void captureLoop();
     void convertLoop();
+    void osdLoop();
     void encodeLoop();
 
     std::unique_ptr<WebcamCapture> webcam_;
     std::unique_ptr<YuvConverter> converter_;
+    std::unique_ptr<OsdRenderer> osdRenderer_;
     std::unique_ptr<H264Encoder> encoder_;
     std::unique_ptr<RtspServer> rtspServer_;
 
     FrameQueue<WebcamFrame> captureQueue_{ 10 };
     FrameQueue<std::vector<uint8_t>> yuvQueue_{ 10 };
+    FrameQueue<std::vector<uint8_t>> osdQueue_{ 10 };
     FrameQueue<H264Encoder::EncodedFrame> h264Queue_{ 30 };
 
     std::thread captureThread_;
     std::thread convertThread_;
+    std::thread osdThread_;
     std::thread encodeThread_;
 
     std::atomic<bool> running_;
@@ -73,6 +84,7 @@ private:
 
     std::atomic<int> captureFpsCounter_;
     std::atomic<int> convertFpsCounter_;
+    std::atomic<int> osdFpsCounter_;
     std::atomic<int> encodeFpsCounter_;
     std::atomic<int> streamFpsCounter_;
     std::atomic<int> encodeDropCounter_;
