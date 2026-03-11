@@ -6,8 +6,30 @@
 #include <vector>
 
 enum class OsdColor {
-    White, Black, Red, Green, Blue, Yellow, Cyan, Magenta, Orange, Gray
+    White, Black, Red, Green, Blue, Yellow, Cyan, Magenta, Orange, Gray,
+    ColorCount
 };
+
+struct YUVValue {
+    uint8_t y, u, v;
+};
+
+static const YUVValue kColorToYUV[static_cast<int>(OsdColor::ColorCount)] = {
+    {235, 128, 128},  // White
+    {16, 128, 128},  // Black
+    {81, 90, 240},   // Red
+    {149, 43, 21},   // Green
+    {41, 240, 110},  // Blue
+    {210, 16, 146},  // Yellow
+    {170, 166, 16},  // Cyan
+    {106, 202, 222}, // Magenta
+    {203, 104, 151}, // Orange
+    {149, 128, 128}, // Gray
+};
+
+inline YUVValue GetYUVFromColor(OsdColor color) {
+    return kColorToYUV[static_cast<int>(color)];
+}
 
 struct OsdTextItem {
     std::string text;
@@ -36,17 +58,7 @@ public:
     static std::string getDefaultFontPath();
 
 private:
-    void renderTextToRGBA();
-    void getYUVFromCache(uint8_t r, uint8_t g, uint8_t b, uint8_t& y, uint8_t& u, uint8_t& v);
-
-    struct YUVValue {
-        uint8_t y, u, v;
-    };
-
-    static constexpr int kCacheSize = 16;
-    uint32_t cacheKeys_[kCacheSize];
-    YUVValue yuvCache_[kCacheSize];
-    uint8_t cacheAge_[kCacheSize];
+    void renderTextToAlpha();
 
     bool initialized_ = false;
     void* ftLibrary_ = nullptr;
@@ -58,7 +70,7 @@ private:
     int maxWidth_ = 1280;
     int maxHeight_ = 720;
 
-    uint8_t* rgbaBuffer_ = nullptr;
+    uint8_t* alphaBuffer_ = nullptr;
     int renderWidth_ = 0;
     int renderHeight_ = 0;
 };
