@@ -196,6 +196,13 @@ void OsdRenderer::clearLines() {
     lineItems_.clear();
 }
 
+void OsdRenderer::setRect(int x1, int y1, int x2, int y2, OsdColor color, int lineWidth) {
+    setLine(x1, y1, x2, y1, color, lineWidth);  // top edge
+    setLine(x1, y2, x2, y2, color, lineWidth);  // bottom edge
+    setLine(x1, y1, x1, y2, color, lineWidth);  // left edge
+    setLine(x2, y1, x2, y2, color, lineWidth);  // right edge
+}
+
 void OsdRenderer::render() {
     memset(alphaBuffer_, 0, maxWidth_ * maxHeight_);
     renderTextToAlpha();

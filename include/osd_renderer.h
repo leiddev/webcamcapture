@@ -61,6 +61,7 @@ public:
     void setText(const std::string& text, int posX, int posY, OsdColor color, int fontSize = 24);
     void clearTexts();
     void setLine(int startX, int startY, int endX, int endY, OsdColor color, int lineWidth = 1);
+    void setRect(int x1, int y1, int x2, int y2, OsdColor color, int lineWidth = 1);
     void clearLines();
 
     void render();
