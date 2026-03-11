@@ -118,12 +118,11 @@ std::string OsdRenderer::getDefaultFontPath() {
 #endif
 }
 
-bool OsdRenderer::init(const std::string& fontPath, int fontSize, int maxWidth, int maxHeight) {
+bool OsdRenderer::init(const std::string& fontPath, int maxWidth, int maxHeight) {
     if (initialized_) {
         release();
     }
 
-    fontSize_ = fontSize;
     maxWidth_ = maxWidth;
     maxHeight_ = maxHeight;
 
@@ -152,8 +151,6 @@ bool OsdRenderer::init(const std::string& fontPath, int fontSize, int maxWidth, 
     }
     ftFace_ = face;
 
-    FT_Set_Pixel_Sizes(face, 0, fontSize);
-
     alphaBuffer_ = new uint8_t[maxWidth_ * maxHeight_];
 
     initialized_ = true;
@@ -161,12 +158,13 @@ bool OsdRenderer::init(const std::string& fontPath, int fontSize, int maxWidth, 
     return true;
 }
 
-void OsdRenderer::setText(const std::string& text, int posX, int posY, OsdColor color) {
+void OsdRenderer::setText(const std::string& text, int posX, int posY, OsdColor color, int fontSize) {
     OsdTextItem item;
     item.text = text;
     item.posX = posX;
     item.posY = posY;
     item.color = color;
+    item.fontSize = fontSize;
     item.minX = 0;
     item.minY = 0;
     item.maxX = 0;
@@ -203,10 +201,15 @@ void OsdRenderer::renderTextToAlpha() {
             continue;
         }
 
-        int penX = item.posX;
-        int penY = item.posY + fontSize_;
+        if (item.fontSize != currentFontSize_) {
+            FT_Set_Pixel_Sizes(face, 0, item.fontSize);
+            currentFontSize_ = item.fontSize;
+        }
 
-        int minX = penX, maxX = penX, minY = item.posY, maxY = item.posY + fontSize_;
+        int penX = item.posX;
+        int penY = item.posY + item.fontSize;
+
+        int minX = penX, maxX = penX, minY = item.posY, maxY = item.posY + item.fontSize;
 
         for (size_t i = 0; i < item.text.size(); ) {
             FT_UInt charCode = decodeUTF8(item.text, i);

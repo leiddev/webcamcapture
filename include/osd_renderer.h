@@ -36,6 +36,7 @@ struct OsdTextItem {
     int posX;
     int posY;
     OsdColor color;
+    int fontSize = 24;
     int minX, minY, maxX, maxY;
 };
 
@@ -44,12 +45,12 @@ public:
     OsdRenderer();
     ~OsdRenderer();
 
-    bool init(const std::string& fontPath, int fontSize, int maxWidth, int maxHeight);
+    bool init(const std::string& fontPath, int maxWidth, int maxHeight);
     void release();
 
     bool isInitialized() const { return initialized_; }
 
-    void setText(const std::string& text, int posX, int posY, OsdColor color);
+    void setText(const std::string& text, int posX, int posY, OsdColor color, int fontSize = 24);
     void clearTexts();
 
     void render();
@@ -66,7 +67,7 @@ private:
 
     std::vector<OsdTextItem> textItems_;
 
-    int fontSize_ = 24;
+    int currentFontSize_ = 0;
     int maxWidth_ = 1280;
     int maxHeight_ = 720;
 

@@ -47,7 +47,7 @@ bool VideoPipeline::start(const Config& config) {
         if (fontPath.empty()) {
             fontPath = OsdRenderer::getDefaultFontPath();
         }
-        if (!osdRenderer_->init(fontPath, config.fontSize, config.width, config.height)) {
+        if (!osdRenderer_->init(fontPath, config.width, config.height)) {
             std::cerr << "Failed to initialize OSD renderer" << std::endl;
             return false;
         }
@@ -184,7 +184,7 @@ void VideoPipeline::osdLoop() {
            strftime(timestamp, sizeof(timestamp), dateFormat.c_str(), tm_info);
 
            osdRenderer_->clearTexts();
-           osdRenderer_->setText(timestamp, 10, 10, OsdColor::White);
+           osdRenderer_->setText(timestamp, 10, 10, OsdColor::White, config_.fontSize);
            osdRenderer_->render();
         }
         osdRenderer_->overlayToI420(yuvData.data(), config_.width, config_.height);
