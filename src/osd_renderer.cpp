@@ -29,6 +29,22 @@ inline void RGBtoYUV(uint8_t r, uint8_t g, uint8_t b, uint8_t& y, uint8_t& u, ui
     v = ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128;
 }
 
+inline void OsdColorToRGB(OsdColor color, uint8_t& r, uint8_t& g, uint8_t& b) {
+    switch (color) {
+        case OsdColor::White:   r = 255; g = 255; b = 255; break;
+        case OsdColor::Black:   r = 0;   g = 0;   b = 0;   break;
+        case OsdColor::Red:     r = 255; g = 0;   b = 0;   break;
+        case OsdColor::Green:   r = 0;   g = 255; b = 0;   break;
+        case OsdColor::Blue:    r = 0;   g = 0;   b = 255; break;
+        case OsdColor::Yellow:  r = 255; g = 255; b = 0;   break;
+        case OsdColor::Cyan:    r = 0;   g = 255; b = 255; break;
+        case OsdColor::Magenta: r = 255; g = 0;   b = 255; break;
+        case OsdColor::Orange:  r = 255; g = 165; b = 0;   break;
+        case OsdColor::Gray:    r = 128; g = 128; b = 128; break;
+        default:                r = 255; g = 255; b = 255; break;
+    }
+}
+
 static FT_UInt decodeUTF8(const std::string& text, size_t& pos) {
     // Decode one Unicode code point from a UTF-8 string.
     //
@@ -181,11 +197,37 @@ bool OsdRenderer::init(const std::string& fontPath, int fontSize, int maxWidth, 
 }
 
 void OsdRenderer::setText(const std::string& text) {
-    text_ = text;
+    OsdTextItem item;
+    item.text = text;
+    item.posX = posX_;
+    item.posY = posY_;
+    item.color = OsdColor::White;
+    item.minX = 0;
+    item.minY = 0;
+    item.maxX = 0;
+    item.maxY = 0;
+    textItems_.push_back(item);
+}
+
+void OsdRenderer::setText(const std::string& text, int posX, int posY, OsdColor color) {
+    OsdTextItem item;
+    item.text = text;
+    item.posX = posX;
+    item.posY = posY;
+    item.color = color;
+    item.minX = 0;
+    item.minY = 0;
+    item.maxX = 0;
+    item.maxY = 0;
+    textItems_.push_back(item);
+}
+
+void OsdRenderer::clearTexts() {
+    textItems_.clear();
 }
 
 void OsdRenderer::renderTextToRGBA() {
-    if (!initialized_ || text_.empty()) {
+    if (!initialized_ || textItems_.empty()) {
         renderWidth_ = 0;
         renderHeight_ = 0;
         return;
@@ -196,49 +238,73 @@ void OsdRenderer::renderTextToRGBA() {
 
     memset(rgbaBuffer_, 0, maxWidth_ * maxHeight_ * 4);
 
-    int penX = posX_;
-    int penY = posY_ + fontSize_;
+    int globalMinX = maxWidth_;
+    int globalMinY = maxHeight_;
+    int globalMaxX = 0;
+    int globalMaxY = 0;
 
-    int minX = penX, maxX = penX, minY = posY_, maxY = posY_ + fontSize_;
-
-    for (size_t i = 0; i < text_.size(); ) {
-        FT_UInt charCode = decodeUTF8(text_, i);
-
-        if (FT_Load_Char(face, charCode, FT_LOAD_RENDER)) {
+    for (auto& item : textItems_) {
+        if (item.text.empty()) {
             continue;
         }
 
-        FT_Bitmap* bm = &slot->bitmap;
-        int bx = penX + slot->bitmap_left;
-        int by = penY - slot->bitmap_top;
+        uint8_t r, g, b;
+        OsdColorToRGB(item.color, r, g, b);
 
-        if (bx < minX) minX = bx;
-        if (bx + static_cast<int>(bm->width) > maxX) maxX = bx + static_cast<int>(bm->width);
-        if (by < minY) minY = by;
-        if (by + static_cast<int>(bm->rows) > maxY) maxY = by + static_cast<int>(bm->rows);
+        int penX = item.posX;
+        int penY = item.posY + fontSize_;
 
-        for (unsigned int row = 0; row < bm->rows; ++row) {
-            for (unsigned int col = 0; col < bm->width; ++col) {
-                int x = bx + col;
-                int y = by + row;
-                if (x >= 0 && x < maxWidth_ && y >= 0 && y < maxHeight_) {
-                    int idx = (y * maxWidth_ + x) * 4;
-                    uint8_t alpha = bm->buffer[row * bm->width + col];
-                    if (alpha > 0) {
-                        rgbaBuffer_[idx + 0] = colorR_;
-                        rgbaBuffer_[idx + 1] = colorG_;
-                        rgbaBuffer_[idx + 2] = colorB_;
-                        rgbaBuffer_[idx + 3] = alpha;
+        int minX = penX, maxX = penX, minY = item.posY, maxY = item.posY + fontSize_;
+
+        for (size_t i = 0; i < item.text.size(); ) {
+            FT_UInt charCode = decodeUTF8(item.text, i);
+
+            if (FT_Load_Char(face, charCode, FT_LOAD_RENDER)) {
+                continue;
+            }
+
+            FT_Bitmap* bm = &slot->bitmap;
+            int bx = penX + slot->bitmap_left;
+            int by = penY - slot->bitmap_top;
+
+            if (bx < minX) minX = bx;
+            if (bx + static_cast<int>(bm->width) > maxX) maxX = bx + static_cast<int>(bm->width);
+            if (by < minY) minY = by;
+            if (by + static_cast<int>(bm->rows) > maxY) maxY = by + static_cast<int>(bm->rows);
+
+            for (unsigned int row = 0; row < bm->rows; ++row) {
+                for (unsigned int col = 0; col < bm->width; ++col) {
+                    int x = bx + col;
+                    int y = by + row;
+                    if (x >= 0 && x < maxWidth_ && y >= 0 && y < maxHeight_) {
+                        int idx = (y * maxWidth_ + x) * 4;
+                        uint8_t alpha = bm->buffer[row * bm->width + col];
+                        if (alpha > 0) {
+                            rgbaBuffer_[idx + 0] = r;
+                            rgbaBuffer_[idx + 1] = g;
+                            rgbaBuffer_[idx + 2] = b;
+                            rgbaBuffer_[idx + 3] = alpha;
+                        }
                     }
                 }
             }
+
+            penX += slot->advance.x >> 6;
         }
 
-        penX += slot->advance.x >> 6;
+        item.minX = minX;
+        item.minY = minY;
+        item.maxX = maxX;
+        item.maxY = maxY;
+
+        if (minX < globalMinX) globalMinX = minX;
+        if (minY < globalMinY) globalMinY = minY;
+        if (maxX > globalMaxX) globalMaxX = maxX;
+        if (maxY > globalMaxY) globalMaxY = maxY;
     }
 
-    renderWidth_ = maxX - minX;
-    renderHeight_ = maxY - minY;
+    renderWidth_ = globalMaxX - globalMinX;
+    renderHeight_ = globalMaxY - globalMinY;
 }
 
 void OsdRenderer::getYUVFromCache(uint8_t r, uint8_t g, uint8_t b, uint8_t& y, uint8_t& u, uint8_t& v) {
@@ -293,7 +359,7 @@ void OsdRenderer::getYUVFromCache(uint8_t r, uint8_t g, uint8_t b, uint8_t& y, u
 }
 
 void OsdRenderer::overlayToI420(uint8_t* yuvData, int width, int height) {
-    if (!initialized_ || text_.empty() || !yuvData) {
+    if (!initialized_ || textItems_.empty() || !yuvData) {
         return;
     }
 
@@ -303,30 +369,41 @@ void OsdRenderer::overlayToI420(uint8_t* yuvData, int width, int height) {
         return;
     }
 
-    for (int y = 0; y < renderHeight_; ++y) {
-        for (int x = 0; x < renderWidth_; ++x) {
-            int frameY = posY_ + y;
-            int frameX = posX_ + x;
-            int idx = (frameY * maxWidth_ + frameX) * 4;
-            uint8_t alpha = rgbaBuffer_[idx + 3];
+    for (const auto& item : textItems_) {
+        if (item.text.empty() || item.maxX <= item.minX || item.maxY <= item.minY) {
+            continue;
+        }
 
-            if (alpha > 16) {
-                if (frameX >= 0 && frameX < width && frameY >= 0 && frameY < height) {
-                    uint8_t r = rgbaBuffer_[idx + 0];
-                    uint8_t g = rgbaBuffer_[idx + 1];
-                    uint8_t b = rgbaBuffer_[idx + 2];
+        for (int y = item.minY; y < item.maxY; ++y) {
+            for (int x = item.minX; x < item.maxX; ++x) {
+                if (x < 0 || x >= maxWidth_ || y < 0 || y >= maxHeight_) {
+                    continue;
+                }
 
-                    uint8_t Y, U, V;
-                    getYUVFromCache(r, g, b, Y, U, V);
+                int idx = (y * maxWidth_ + x) * 4;
+                uint8_t alpha = rgbaBuffer_[idx + 3];
 
-                    int yIdx = frameY * width + frameX;
-                    yuvData[yIdx] = Y;
+                if (alpha > 16) {
+                    int frameX = x;
+                    int frameY = y;
 
-                    if ((frameX % 2 == 0) && (frameY % 2 == 0)) {
-                        int uvWidth = width / 2;
-                        int uvIdx = width * height + (frameY / 2) * uvWidth + (frameX / 2);
-                        yuvData[uvIdx] = U;
-                        yuvData[width * height / 4 + uvIdx] = V;
+                    if (frameX >= 0 && frameX < width && frameY >= 0 && frameY < height) {
+                        uint8_t r = rgbaBuffer_[idx + 0];
+                        uint8_t g = rgbaBuffer_[idx + 1];
+                        uint8_t b = rgbaBuffer_[idx + 2];
+
+                        uint8_t Y, U, V;
+                        getYUVFromCache(r, g, b, Y, U, V);
+
+                        int yIdx = frameY * width + frameX;
+                        yuvData[yIdx] = Y;
+
+                        if ((frameX % 2 == 0) && (frameY % 2 == 0)) {
+                            int uvWidth = width / 2;
+                            int uvIdx = width * height + (frameY / 2) * uvWidth + (frameX / 2);
+                            yuvData[uvIdx] = U;
+                            yuvData[width * height / 4 + uvIdx] = V;
+                        }
                     }
                 }
             }

@@ -3,6 +3,19 @@
 
 #include <string>
 #include <cstdint>
+#include <vector>
+
+enum class OsdColor {
+    White, Black, Red, Green, Blue, Yellow, Cyan, Magenta, Orange, Gray
+};
+
+struct OsdTextItem {
+    std::string text;
+    int posX;
+    int posY;
+    OsdColor color;
+    int minX, minY, maxX, maxY;
+};
 
 class OsdRenderer {
 public:
@@ -15,6 +28,8 @@ public:
     bool isInitialized() const { return initialized_; }
 
     void setText(const std::string& text);
+    void setText(const std::string& text, int posX, int posY, OsdColor color);
+    void clearTexts();
     void setPosition(int x, int y) { posX_ = x; posY_ = y; }
     void setColor(uint8_t r, uint8_t g, uint8_t b) { colorR_ = r; colorG_ = g; colorB_ = b; }
 
@@ -39,6 +54,7 @@ private:
     void* ftLibrary_ = nullptr;
     void* ftFace_ = nullptr;
 
+    std::vector<OsdTextItem> textItems_;
     std::string text_;
     int posX_ = 10;
     int posY_ = 10;
