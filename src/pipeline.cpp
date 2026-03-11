@@ -175,12 +175,18 @@ void VideoPipeline::osdLoop() {
             continue;
         }
 
+        time_t last = 0;
         time_t now = time(nullptr);
-        struct tm* tm_info = localtime(&now);
-        char timestamp[64];
-        strftime(timestamp, sizeof(timestamp), dateFormat.c_str(), tm_info);
+        if (last != now) {
+           last = now;
+           struct tm* tm_info = localtime(&now);
+           char timestamp[64];
+           strftime(timestamp, sizeof(timestamp), dateFormat.c_str(), tm_info);
 
-        osdRenderer_->setText(timestamp);
+           osdRenderer_->clearTexts();
+           osdRenderer_->setText(timestamp, 10, 10, OsdColor::White);
+           osdRenderer_->render();
+        }
         osdRenderer_->overlayToI420(yuvData.data(), config_.width, config_.height);
 
         osdQueue_.push(std::move(yuvData));

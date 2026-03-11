@@ -27,12 +27,10 @@ public:
 
     bool isInitialized() const { return initialized_; }
 
-    void setText(const std::string& text);
     void setText(const std::string& text, int posX, int posY, OsdColor color);
     void clearTexts();
-    void setPosition(int x, int y) { posX_ = x; posY_ = y; }
-    void setColor(uint8_t r, uint8_t g, uint8_t b) { colorR_ = r; colorG_ = g; colorB_ = b; }
 
+    void render();
     void overlayToI420(uint8_t* yuvData, int width, int height);
 
     static std::string getDefaultFontPath();
@@ -55,12 +53,6 @@ private:
     void* ftFace_ = nullptr;
 
     std::vector<OsdTextItem> textItems_;
-    std::string text_;
-    int posX_ = 10;
-    int posY_ = 10;
-    uint8_t colorR_ = 255;
-    uint8_t colorG_ = 255;
-    uint8_t colorB_ = 255;
 
     int fontSize_ = 24;
     int maxWidth_ = 1280;

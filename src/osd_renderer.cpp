@@ -196,19 +196,6 @@ bool OsdRenderer::init(const std::string& fontPath, int fontSize, int maxWidth, 
     return true;
 }
 
-void OsdRenderer::setText(const std::string& text) {
-    OsdTextItem item;
-    item.text = text;
-    item.posX = posX_;
-    item.posY = posY_;
-    item.color = OsdColor::White;
-    item.minX = 0;
-    item.minY = 0;
-    item.maxX = 0;
-    item.maxY = 0;
-    textItems_.push_back(item);
-}
-
 void OsdRenderer::setText(const std::string& text, int posX, int posY, OsdColor color) {
     OsdTextItem item;
     item.text = text;
@@ -226,6 +213,11 @@ void OsdRenderer::clearTexts() {
     textItems_.clear();
 }
 
+void OsdRenderer::render() {
+    memset(rgbaBuffer_, 0, maxWidth_ * maxHeight_ * 4);
+    renderTextToRGBA();
+}
+
 void OsdRenderer::renderTextToRGBA() {
     if (!initialized_ || textItems_.empty()) {
         renderWidth_ = 0;
@@ -235,8 +227,6 @@ void OsdRenderer::renderTextToRGBA() {
 
     FT_Face face = static_cast<FT_Face>(ftFace_);
     FT_GlyphSlot slot = face->glyph;
-
-    memset(rgbaBuffer_, 0, maxWidth_ * maxHeight_ * 4);
 
     int globalMinX = maxWidth_;
     int globalMinY = maxHeight_;
@@ -362,8 +352,6 @@ void OsdRenderer::overlayToI420(uint8_t* yuvData, int width, int height) {
     if (!initialized_ || textItems_.empty() || !yuvData) {
         return;
     }
-
-    renderTextToRGBA();
 
     if (renderWidth_ == 0 || renderHeight_ == 0) {
         return;
