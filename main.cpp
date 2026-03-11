@@ -73,7 +73,8 @@ void printUsage(const char* programName) {
     std::cout << "Usage: " << programName << " [options]" << std::endl;
     std::cout << "Options:" << std::endl;
     std::cout << "  --device <index>   Camera device index (default: 0)" << std::endl;
-    std::cout << "  --rtsp              Start RTSP streaming server" << std::endl;
+    std::cout << "  --jpeg              Start in JPEG capture mode (default: RTSP)" << std::endl;
+    std::cout << "  --rtsp              Start RTSP streaming server (default)" << std::endl;
     std::cout << "  --port <port>      RTSP server port (default: 8554)" << std::endl;
     std::cout << "  --width <width>    Video width (default: 1280)" << std::endl;
     std::cout << "  --height <height>  Video height (default: 720)" << std::endl;
@@ -81,7 +82,7 @@ void printUsage(const char* programName) {
     std::cout << "  --bitrate <bps>    Video bitrate (default: 2000000)" << std::endl;
     std::cout << "  --help             Show this help" << std::endl;
     std::cout << std::endl;
-    std::cout << "Default mode: JPEG capture mode" << std::endl;
+    std::cout << "Default mode: RTSP streaming mode" << std::endl;
     std::cout << "Press 's' to save snapshot, 'q' to quit" << std::endl;
 }
 
@@ -253,6 +254,8 @@ int main(int argc, char* argv[]) {
             return 0;
         } else if (arg == "--device" && i + 1 < argc) {
             deviceIndex = std::stoi(argv[++i]);
+        } else if (arg == "--jpeg") {
+            rtspMode = false;
         } else if (arg == "--rtsp") {
             rtspMode = true;
         } else if (arg == "--port" && i + 1 < argc) {
