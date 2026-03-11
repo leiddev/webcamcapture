@@ -7,6 +7,7 @@
 
 enum class OsdColor {
     White, Black, Red, Green, Blue, Yellow, Cyan, Magenta, Orange, Gray,
+    Auto,
     ColorCount
 };
 
@@ -25,6 +26,7 @@ static const YUVValue kColorToYUV[static_cast<int>(OsdColor::ColorCount)] = {
     {106, 202, 222}, // Magenta
     {203, 104, 151}, // Orange
     {149, 128, 128}, // Gray
+    {235, 128, 128}, // Auto (default white, actual color determined at overlay time)
 };
 
 inline YUVValue GetYUVFromColor(OsdColor color) {

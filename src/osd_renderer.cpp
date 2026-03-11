@@ -367,10 +367,62 @@ void OsdRenderer::overlayToI420(uint8_t* yuvData, int width, int height) {
             continue;
         }
 
-        YUVValue yuv = GetYUVFromColor(item.color);
-        uint8_t Y = yuv.y;
-        uint8_t U = yuv.u;
-        uint8_t V = yuv.v;
+        const int kAutoColorThreshold = 200;  // Y >= 200: bright background -> black text
+        const int kSampleGridSize = 8;         // 8x8 = 64 sampling points
+
+        const bool useAutoColor = (item.color == OsdColor::Auto);
+        uint8_t Y, U, V;
+
+        if (useAutoColor) {
+            // Sample multiple key points within the text bounding box to evaluate
+            // background brightness. Uses a grid-based sampling approach.
+            long long sumY = 0;
+            int count = 0;
+
+            int w = item.maxX - item.minX;
+            int h = item.maxY - item.minY;
+
+            // Sample points evenly distributed across the text region
+            for (int gy = 0; gy < kSampleGridSize; ++gy) {
+                int sampleY = item.minY + (h * gy / (kSampleGridSize - 1));
+                if (sampleY < item.minY) sampleY = item.minY;
+                if (sampleY >= item.maxY) sampleY = item.maxY - 1;
+
+                for (int gx = 0; gx < kSampleGridSize; ++gx) {
+                    int sampleX = item.minX + (w * gx / (kSampleGridSize - 1));
+                    if (sampleX < item.minX) sampleX = item.minX;
+                    if (sampleX >= item.maxX) sampleX = item.maxX - 1;
+
+                    int frameX = sampleX;
+                    int frameY = sampleY;
+
+                    if (frameX >= 0 && frameX < width && frameY >= 0 && frameY < height) {
+                        int yIdx = frameY * width + frameX;
+                        sumY += yuvData[yIdx];
+                        ++count;
+                    }
+                }
+            }
+
+            // Determine text color based on average background luminance
+            // Y >= threshold: bright background -> use black text (Y=16)
+            // Y < threshold: dark background -> use white text (Y=235)
+            uint8_t avgY = (count > 0) ? static_cast<uint8_t>(sumY / count) : 128;
+            if (avgY >= kAutoColorThreshold) {
+                Y = 16;   // Black
+                U = 128;
+                V = 128;
+            } else {
+                Y = 235;  // White
+                U = 128;
+                V = 128;
+            }
+        } else {
+            YUVValue yuv = GetYUVFromColor(item.color);
+            Y = yuv.y;
+            U = yuv.u;
+            V = yuv.v;
+        }
 
         for (int y = item.minY; y < item.maxY; ++y) {
             for (int x = item.minX; x < item.maxX; ++x) {
