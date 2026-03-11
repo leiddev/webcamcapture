@@ -28,6 +28,7 @@ All third-party dependencies are integrated in `3rdparty/` and built automatical
 | libyuv | YUV color space conversion |
 | x264 | H.264 video encoding |
 | live555 | RTSP streaming server |
+| freetype | Font rendering for OSD text |
 
 ## Building
 
@@ -51,7 +52,14 @@ make
 
 ## Usage
 
-### Controls
+### Basic Modes
+
+- **RTSP streaming mode（默认）**
+  - 启动 RTSP 服务器，将摄像头画面编码为 H.264 并通过 RTSP 推流。
+- **JPEG 抓拍模式**
+  - 不启动 RTSP，仅抓拍 JPEG 图片（手动或定时）。
+
+### Controls（JPEG 模式）
 
 | Key | Action |
 |-----|--------|
@@ -70,11 +78,36 @@ make
 
 ### Program Arguments
 
-```
-webcam_capture [width height fps bitrate rtsp_port]
+`webcam_capture` 支持通过命令行参数进行配置，参数与 `main.cpp` 中的一致：
+
+```bash
+webcam_capture [options]
 ```
 
-Default values: 1280x720, 30fps, 2Mbps, port 8554
+常用选项：
+
+- `--device <index>`：摄像头设备索引（默认：`0`）
+- `--jpeg`：启动为 **JPEG 抓拍模式**（默认是 RTSP 模式）
+- `--rtsp`：启动为 **RTSP 推流模式**（默认）
+- `--port <port>`：RTSP 服务器端口（默认：`8554`）
+- `--width <width>`：视频宽度（默认：`1280`）
+- `--height <height>`：视频高度（默认：`720`）
+- `--fps <fps>`：帧率（默认：`30`）
+- `--bitrate <bps>`：视频码率（默认：`2000000`，约 2 Mbps）
+- `--no-osd`：**关闭 OSD 叠加**（默认开启 OSD）
+- `--help`：显示帮助信息
+
+示例：
+
+```bash
+# 默认：RTSP 模式，1280x720@30fps，2Mbps，端口 8554，启用 OSD
+webcam_capture
+
+# 以 1920x1080@25fps 且关闭 OSD 的 RTSP 模式
+webcam_capture --rtsp --width 1920 --height 1080 --fps 25 --no-osd
+
+# JPEG 抓拍模式
+webcam_capture --jpeg --device 1
 
 ### RTSP URL
 
@@ -93,10 +126,12 @@ camera/
 │   ├── libyuv.cmake           # libyuv integration
 │   ├── x264.cmake             # x264 integration
 │   ├── live555.cmake           # live555 integration
+│   ├── freetype.cmake          # freetype integration (OSD fonts)
 │   ├── libjpeg/               # libjpeg-turbo source
 │   ├── libyuv/                # libyuv source
 │   ├── x264/                  # x264 source
-│   └── live555/               # live555 source
+│   ├── live555/               # live555 source
+│   └── freetype/              # freetype source
 ├── include/
 │   ├── webcam_interface.h     # Capture interface abstraction
 │   ├── webcam_factory.h       # Factory for platform-specific capture
@@ -122,8 +157,8 @@ camera/
 ## Pipeline Flow
 
 ```
-Webcam → FrameQueue → YUV Converter → FrameQueue → H.264 Encoder → FrameQueue → RTSP Server → Network
-         (capture)              (convert)               (encode)              (stream)
+Webcam → FrameQueue → YUV Converter → FrameQueue → OSD Renderer → FrameQueue → H.264 Encoder → FrameQueue → RTSP Server → Network
+         (capture)              (convert)               (OSD)                 (encode)              (stream)
 ```
 
 ## License
