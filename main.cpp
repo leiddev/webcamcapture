@@ -80,6 +80,7 @@ void printUsage(const char* programName) {
     std::cout << "  --height <height>  Video height (default: 720)" << std::endl;
     std::cout << "  --fps <fps>        Video fps (default: 30)" << std::endl;
     std::cout << "  --bitrate <bps>    Video bitrate (default: 2000000)" << std::endl;
+    std::cout << "  --no-osd           Disable OSD overlay (default: enabled)" << std::endl;
     std::cout << "  --help             Show this help" << std::endl;
     std::cout << std::endl;
     std::cout << "Default mode: RTSP streaming mode" << std::endl;
@@ -212,10 +213,12 @@ bool runRtspMode(const VideoPipeline::Config& config) {
         auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - lastStatsTime).count();
         if (elapsed >= 3) {
             auto stats = pipeline.getStats();
-            std::cout << "\rFPS - Capture: " << stats.captureFps
-                      << " | Convert: " << stats.convertFps
-                      << " | Encode: " << stats.encodeFps
+            std::cout << "\rFPS - Capt: " << stats.captureFps
+                      << " | Conv: " << stats.convertFps
+                      << " | OSD: " << stats.osdFps
+                      << " | Enc: " << stats.encodeFps
                       << " | Queue: " << stats.captureQueueSize
+                      << "/" << stats.osdQueueSize
                       << "/" << stats.yuvQueueSize
                       << "/" << stats.h264QueueSize
                       << " | Drop(enc/stream): " << stats.encodeDrop
@@ -246,6 +249,7 @@ int main(int argc, char* argv[]) {
     int fps = 30;
     int bitrate = 2000000;
     int port = 8554;
+    bool enableOsd = true;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -268,6 +272,8 @@ int main(int argc, char* argv[]) {
             fps = std::stoi(argv[++i]);
         } else if (arg == "--bitrate" && i + 1 < argc) {
             bitrate = std::stoi(argv[++i]);
+        } else if (arg == "--no-osd") {
+            enableOsd = false;
         }
     }
 
@@ -280,7 +286,7 @@ int main(int argc, char* argv[]) {
         config.fps = fps;
         config.bitrate = bitrate;
         config.rtspPort = port;
-        config.enableOsd = true;
+        config.enableOsd = enableOsd;
         return runRtspMode(config) ? 0 : -1;
     } else {
         WebcamConfig config;
