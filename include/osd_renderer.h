@@ -40,6 +40,14 @@ struct OsdTextItem {
     int minX, minY, maxX, maxY;
 };
 
+struct OsdLineItem {
+    int startX, startY;
+    int endX, endY;
+    OsdColor color;
+    int lineWidth = 1;
+    int minX, minY, maxX, maxY;
+};
+
 class OsdRenderer {
 public:
     OsdRenderer();
@@ -52,6 +60,8 @@ public:
 
     void setText(const std::string& text, int posX, int posY, OsdColor color, int fontSize = 24);
     void clearTexts();
+    void setLine(int startX, int startY, int endX, int endY, OsdColor color, int lineWidth = 1);
+    void clearLines();
 
     void render();
     void overlayToI420(uint8_t* yuvData, int width, int height);
@@ -60,12 +70,14 @@ public:
 
 private:
     void renderTextToAlpha();
+    void renderLineToAlpha();
 
     bool initialized_ = false;
     void* ftLibrary_ = nullptr;
     void* ftFace_ = nullptr;
 
     std::vector<OsdTextItem> textItems_;
+    std::vector<OsdLineItem> lineItems_;
 
     int currentFontSize_ = 0;
     int maxWidth_ = 1280;

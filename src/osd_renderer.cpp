@@ -5,6 +5,7 @@
 #include <iostream>
 #include <cstring>
 #include <ctime>
+#include <algorithm>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -176,9 +177,95 @@ void OsdRenderer::clearTexts() {
     textItems_.clear();
 }
 
+void OsdRenderer::setLine(int startX, int startY, int endX, int endY, OsdColor color, int lineWidth) {
+    OsdLineItem item;
+    item.startX = startX;
+    item.startY = startY;
+    item.endX = endX;
+    item.endY = endY;
+    item.color = color;
+    item.lineWidth = lineWidth;
+    item.minX = 0;
+    item.minY = 0;
+    item.maxX = 0;
+    item.maxY = 0;
+    lineItems_.push_back(item);
+}
+
+void OsdRenderer::clearLines() {
+    lineItems_.clear();
+}
+
 void OsdRenderer::render() {
     memset(alphaBuffer_, 0, maxWidth_ * maxHeight_);
     renderTextToAlpha();
+    renderLineToAlpha();
+}
+
+// Bresenham's line algorithm with variable line width
+void OsdRenderer::renderLineToAlpha() {
+    if (!initialized_ || lineItems_.empty()) {
+        return;
+    }
+
+    int globalMinX = maxWidth_;
+    int globalMinY = maxHeight_;
+    int globalMaxX = 0;
+    int globalMaxY = 0;
+
+    for (auto& item : lineItems_) {
+        int x0 = item.startX;
+        int y0 = item.startY;
+        int x1 = item.endX;
+        int y1 = item.endY;
+        int lineWidth = item.lineWidth;
+
+        int minX = std::min(x0, x1) - lineWidth;
+        int maxX = std::max(x0, x1) + lineWidth;
+        int minY = std::min(y0, y1) - lineWidth;
+        int maxY = std::max(y0, y1) + lineWidth;
+
+        int dx = std::abs(x1 - x0);
+        int dy = std::abs(y1 - y0);
+        int sx = (x0 < x1) ? 1 : -1;
+        int sy = (y0 < y1) ? 1 : -1;
+        int err = dx - dy;
+
+        while (true) {
+            for (int wy = -lineWidth + 1; wy < lineWidth; ++wy) {
+                for (int wx = -lineWidth + 1; wx < lineWidth; ++wx) {
+                    int x = x0 + wx;
+                    int y = y0 + wy;
+                    if (x >= 0 && x < maxWidth_ && y >= 0 && y < maxHeight_) {
+                        int idx = y * maxWidth_ + x;
+                        if (alphaBuffer_[idx] == 0) {
+                            alphaBuffer_[idx] = 255;
+                        }
+                    }
+                }
+            }
+
+            if (x0 == x1 && y0 == y1) break;
+            int e2 = 2 * err;
+            if (e2 > -dy) { err -= dy; x0 += sx; }
+            if (e2 < dx) { err += dx; y0 += sy; }
+        }
+
+        item.minX = minX;
+        item.minY = minY;
+        item.maxX = maxX;
+        item.maxY = maxY;
+
+        if (minX < globalMinX) globalMinX = minX;
+        if (minY < globalMinY) globalMinY = minY;
+        if (maxX > globalMaxX) globalMaxX = maxX;
+        if (maxY > globalMaxY) globalMaxY = maxY;
+    }
+
+    if (globalMinX < renderWidth_) renderWidth_ = globalMaxX - globalMinX;
+    if (globalMinY < renderHeight_) renderHeight_ = globalMaxY - globalMinY;
+    if (globalMaxX > renderWidth_) renderWidth_ = globalMaxX - globalMinX;
+    if (globalMaxY > renderHeight_) renderHeight_ = globalMaxY - globalMinY;
 }
 
 void OsdRenderer::renderTextToAlpha() {
@@ -260,7 +347,7 @@ void OsdRenderer::renderTextToAlpha() {
 }
 
 void OsdRenderer::overlayToI420(uint8_t* yuvData, int width, int height) {
-    if (!initialized_ || textItems_.empty() || !yuvData) {
+    if (!initialized_ || (textItems_.empty() && lineItems_.empty()) || !yuvData) {
         return;
     }
 
@@ -270,6 +357,45 @@ void OsdRenderer::overlayToI420(uint8_t* yuvData, int width, int height) {
 
     for (const auto& item : textItems_) {
         if (item.text.empty() || item.maxX <= item.minX || item.maxY <= item.minY) {
+            continue;
+        }
+
+        YUVValue yuv = GetYUVFromColor(item.color);
+        uint8_t Y = yuv.y;
+        uint8_t U = yuv.u;
+        uint8_t V = yuv.v;
+
+        for (int y = item.minY; y < item.maxY; ++y) {
+            for (int x = item.minX; x < item.maxX; ++x) {
+                if (x < 0 || x >= maxWidth_ || y < 0 || y >= maxHeight_) {
+                    continue;
+                }
+
+                int idx = y * maxWidth_ + x;
+                uint8_t alpha = alphaBuffer_[idx];
+
+                if (alpha > 16) {
+                    int frameX = x;
+                    int frameY = y;
+
+                    if (frameX >= 0 && frameX < width && frameY >= 0 && frameY < height) {
+                        int yIdx = frameY * width + frameX;
+                        yuvData[yIdx] = Y;
+
+                        if ((frameX % 2 == 0) && (frameY % 2 == 0)) {
+                            int uvWidth = width / 2;
+                            int uvIdx = width * height + (frameY / 2) * uvWidth + (frameX / 2);
+                            yuvData[uvIdx] = U;
+                            yuvData[width * height / 4 + uvIdx] = V;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    for (const auto& item : lineItems_) {
+        if (item.maxX <= item.minX || item.maxY <= item.minY) {
             continue;
         }
 
