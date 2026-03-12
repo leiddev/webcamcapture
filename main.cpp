@@ -5,16 +5,15 @@
 #include <cstring>
 #include <ctime>
 #include <cstdint>
-#include <x264.h>
 #ifdef PLATFORM_WINDOWS
 #include <windows.h>
 #else
 #include <unistd.h>
 #endif
 
-#include "include/webcam_interface.h"
-#include "include/jpeg_helper.h"
-#include "include/pipeline.h"
+#include "webcam_interface.h"
+#include "jpeg_helper.h"
+#include "pipeline.h"
 
 std::string generateTimestamp() {
     auto now = std::chrono::system_clock::now();
