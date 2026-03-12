@@ -1,4 +1,4 @@
-#ifdef PLATFORM_LINUX
+#ifdef __unix__
 
 #include <fcntl.h>
 #include <unistd.h>

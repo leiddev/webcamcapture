@@ -1,7 +1,7 @@
 #ifndef VFW_CAPTURE_HEADER
 #define VFW_CAPTURE_HEADER
 
-#ifdef PLATFORM_WINDOWS
+#ifdef _WIN32
 
 #include "webcam_interface.h"
 #include "frame_queue.h"

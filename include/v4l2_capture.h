@@ -1,7 +1,7 @@
 #ifndef V4L2_CAPTURE_HEADER
 #define V4L2_CAPTURE_HEADER
 
-#ifdef PLATFORM_LINUX
+#ifdef __unix__
 
 #include "webcam_interface.h"
 #include <fcntl.h>

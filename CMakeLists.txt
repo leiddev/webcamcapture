@@ -14,7 +14,6 @@ include(3rdparty/live555.cmake)
 include(3rdparty/freetype.cmake)
 
 if(WIN32)
-    add_definitions(-DPLATFORM_WINDOWS)
     add_definitions(-DWIN32_LEAN_AND_MEAN)
     add_definitions(-DNOMINMAX)
 
@@ -26,7 +25,6 @@ if(WIN32)
     target_link_libraries(webcam vfw32.lib comctl32.lib)
 
 else()
-    add_definitions(-DPLATFORM_LINUX)
     find_package(Threads REQUIRED)
 
     add_library(webcam STATIC 

@@ -1,14 +1,14 @@
 #include "webcam_factory.h"
 #include "webcam_interface.h"
 
-#ifdef PLATFORM_WINDOWS
+#ifdef _WIN32
 #include "vfw_capture.h"
 #else
 #include "v4l2_capture.h"
 #endif
 
 std::unique_ptr<WebcamCaptureImpl> WebcamFactory::create(const WebcamConfig& config) {
-#ifdef PLATFORM_WINDOWS
+#ifdef _WIN32
     return std::make_unique<VFWCapture>(config);
 #else
     return std::make_unique<V4L2Capture>(config);
@@ -16,7 +16,7 @@ std::unique_ptr<WebcamCaptureImpl> WebcamFactory::create(const WebcamConfig& con
 }
 
 int WebcamFactory::getDeviceCount() {
-#ifdef PLATFORM_WINDOWS
+#ifdef _WIN32
     return VFWCapture::getDeviceCount();
 #else
     return V4L2Capture::getDeviceCount();
@@ -24,7 +24,7 @@ int WebcamFactory::getDeviceCount() {
 }
 
 bool WebcamFactory::getDeviceInfo(int index, std::string& name, std::string& path) {
-#ifdef PLATFORM_WINDOWS
+#ifdef _WIN32
     return VFWCapture::getDeviceInfo(index, name, path);
 #else
     return V4L2Capture::getDeviceInfo(index, name, path);

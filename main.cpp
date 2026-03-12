@@ -5,7 +5,7 @@
 #include <cstring>
 #include <ctime>
 #include <cstdint>
-#ifdef PLATFORM_WINDOWS
+#ifdef _WIN32
 #include <windows.h>
 #else
 #include <unistd.h>
@@ -61,7 +61,7 @@ bool saveAsJpeg(const WebcamFrame& frame, const std::string& filename, int quali
 }
 
 void sleep_ms(int milliseconds) {
-#ifdef PLATFORM_WINDOWS
+#ifdef _WIN32
     Sleep(milliseconds);
 #else
     usleep(milliseconds * 1000);
@@ -89,7 +89,7 @@ void printUsage(const char* programName) {
 bool runJpegMode(const WebcamConfig& config) {
     std::cout << "=== Webcam Capture Program (JPEG Mode) ===" << std::endl;
 
-#ifdef PLATFORM_WINDOWS
+#ifdef _WIN32
     std::cout << "Platform: Windows (VFW)" << std::endl;
 #else
     std::cout << "Platform: Linux (V4L2)" << std::endl;
@@ -129,7 +129,7 @@ bool runJpegMode(const WebcamConfig& config) {
 
         frameCount++;
 
-#ifdef PLATFORM_WINDOWS
+#ifdef _WIN32
         if (GetAsyncKeyState('S') & 0x8000) {
             std::string filename = "snapshot_" + generateTimestamp() + ".jpg";
             saveAsJpeg(frame, filename, 95);
@@ -187,7 +187,7 @@ bool runRtspMode(const VideoPipeline::Config& config) {
     auto lastStatsTime = std::chrono::steady_clock::now();
 
     while (pipeline.isRunning()) {
-#ifdef PLATFORM_WINDOWS
+#ifdef _WIN32
         if (GetAsyncKeyState('Q') & 0x8000) {
             std::cout << "\nQuitting..." << std::endl;
             break;
