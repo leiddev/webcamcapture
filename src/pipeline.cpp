@@ -167,6 +167,7 @@ void VideoPipeline::osdLoop() {
     std::cout << "OSD thread started" << std::endl;
 
     std::string dateFormat = config_.osdTextFormat.empty() ? "%Y-%m-%d %H:%M:%S" : config_.osdTextFormat;
+    time_t last = 0;
 
     while (running_) {
         std::vector<uint8_t> yuvData;
@@ -175,7 +176,6 @@ void VideoPipeline::osdLoop() {
             continue;
         }
 
-        time_t last = 0;
         time_t now = time(nullptr);
         if (last != now) {
            last = now;
