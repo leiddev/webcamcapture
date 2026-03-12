@@ -54,12 +54,12 @@ make
 
 ### Basic Modes
 
-- **RTSP streaming mode（默认）**
-  - 启动 RTSP 服务器，将摄像头画面编码为 H.264 并通过 RTSP 推流。
-- **JPEG 抓拍模式**
-  - 不启动 RTSP，仅抓拍 JPEG 图片（手动或定时）。
+- **RTSP streaming mode (default)**
+  - Start RTSP server, encode camera feed to H.264 and stream via RTSP.
+- **JPEG capture mode**
+  - No RTSP; capture JPEG snapshots only (manual or periodic).
 
-### Controls（JPEG 模式）
+### Controls (JPEG mode)
 
 | Key | Action |
 |-----|--------|
@@ -78,36 +78,37 @@ make
 
 ### Program Arguments
 
-`webcam_capture` 支持通过命令行参数进行配置，参数与 `main.cpp` 中的一致：
+`webcam_capture` can be configured via command-line options (same as in main.cpp):
 
 ```bash
 webcam_capture [options]
 ```
 
-常用选项：
+Common options:
 
-- `--device <index>`：摄像头设备索引（默认：`0`）
-- `--jpeg`：启动为 **JPEG 抓拍模式**（默认是 RTSP 模式）
-- `--rtsp`：启动为 **RTSP 推流模式**（默认）
-- `--port <port>`：RTSP 服务器端口（默认：`8554`）
-- `--width <width>`：视频宽度（默认：`1280`）
-- `--height <height>`：视频高度（默认：`720`）
-- `--fps <fps>`：帧率（默认：`30`）
-- `--bitrate <bps>`：视频码率（默认：`2000000`，约 2 Mbps）
-- `--no-osd`：**关闭 OSD 叠加**（默认开启 OSD）
-- `--help`：显示帮助信息
+- `--device <index>` - Camera device index (default: 0)
+- `--jpeg` - Start in **JPEG capture mode** (default is RTSP mode)
+- `--rtsp` - Start in **RTSP streaming mode** (default)
+- `--port <port>` - RTSP server port (default: 8554)
+- `--width <width>` - Video width (default: 1280)
+- `--height <height>` - Video height (default: 720)
+- `--fps <fps>` - Frame rate (default: 30)
+- `--bitrate <bps>` - Video bitrate (default: 2000000, ~2 Mbps)
+- `--no-osd` - **Disable OSD overlay** (default: enabled)
+- `--help` - Show help
 
-示例：
+Examples:
 
 ```bash
-# 默认：RTSP 模式，1280x720@30fps，2Mbps，端口 8554，启用 OSD
+# Default: RTSP mode, 1280x720@30fps, 2Mbps, port 8554, OSD enabled
 webcam_capture
 
-# 以 1920x1080@25fps 且关闭 OSD 的 RTSP 模式
+# RTSP mode at 1920x1080@25fps with OSD disabled
 webcam_capture --rtsp --width 1920 --height 1080 --fps 25 --no-osd
 
-# JPEG 抓拍模式
+# JPEG capture mode
 webcam_capture --jpeg --device 1
+```
 
 ### RTSP URL
 
@@ -115,50 +116,28 @@ webcam_capture --jpeg --device 1
 rtsp://<server-ip>:8554/live
 ```
 
-## Architecture
-
-```
-camera/
-├── CMakeLists.txt              # Main build configuration
-├── main.cpp                    # Application entry point
-├── 3rdparty/
-│   ├── libjpeg.cmake          # libjpeg-turbo integration
-│   ├── libyuv.cmake           # libyuv integration
-│   ├── x264.cmake             # x264 integration
-│   ├── live555.cmake           # live555 integration
-│   ├── freetype.cmake          # freetype integration (OSD fonts)
-│   ├── libjpeg/               # libjpeg-turbo source
-│   ├── libyuv/                # libyuv source
-│   ├── x264/                  # x264 source
-│   ├── live555/               # live555 source
-│   └── freetype/              # freetype source
-├── include/
-│   ├── webcam_interface.h     # Capture interface abstraction
-│   ├── webcam_factory.h       # Factory for platform-specific capture
-│   ├── vfw_capture.h          # Windows VFW implementation
-│   ├── v4l2_capture.h         # Linux V4L2 implementation
-│   ├── jpeg_helper.h          # JPEG encoding utilities
-│   ├── pipeline.h             # Video processing pipeline
-│   ├── frame_queue.h          # Thread-safe frame queue
-│   ├── yuv_converter.h        # YUV conversion
-│   ├── h264_encoder.h          # H.264 encoding
-│   └── rtsp_server.h           # RTSP streaming server
-└── src/
-    ├── webcam_interface.cpp
-    ├── webcam_factory.cpp
-    ├── vfw_capture.cpp         # Windows VFW implementation
-    ├── v4l2_capture.cpp        # Linux V4L2 implementation
-    ├── pipeline.cpp            # Pipeline implementation
-    ├── yuv_converter.cpp
-    ├── h264_encoder.cpp
-    └── rtsp_server.cpp         # RTSP server implementation
-```
-
 ## Pipeline Flow
 
 ```
-Webcam → FrameQueue → YUV Converter → FrameQueue → OSD Renderer → FrameQueue → H.264 Encoder → FrameQueue → RTSP Server → Network
-         (capture)              (convert)               (OSD)                 (encode)              (stream)
+Webcam
+    ↓ (capture)
+FrameQueue
+    ↓ (convert)
+YUV Converter
+    ↓ (convert)
+FrameQueue
+    ↓ (OSD)
+OSD Renderer
+    ↓ (render)
+FrameQueue
+    ↓ (encode)
+H.264 Encoder
+    ↓ (encode)
+FrameQueue
+    ↓ (stream)
+RTSP Server
+    ↓ (stream)
+Network
 ```
 
 ## License
