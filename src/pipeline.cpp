@@ -280,8 +280,9 @@ void VideoPipeline::osdLoop() {
             }
         }
 
+        bool needRender = false;
         time_t now = time(nullptr);
-        if (last != now) {
+        if (last != now || currentFaces_.size() > 0) {
            last = now;
            struct tm* tm_info = localtime(&now);
            char timestamp[64];
@@ -289,7 +290,7 @@ void VideoPipeline::osdLoop() {
 
            osdRenderer_->clearTexts();
            osdRenderer_->setText(timestamp, 10, 10, OsdColor::Auto, config_.fontSize);
-           osdRenderer_->render();
+           needRender = true;
         }
 
         if (config_.enableDetect) {
@@ -300,11 +301,15 @@ void VideoPipeline::osdLoop() {
                 faces = currentFaces_;
             }
             for (const auto& face : faces) {
-                osdRenderer_->setRect(face.x, face.y, face.x + face.width, face.y + face.height, OsdColor::Red, 2);
+                char confidence[10];
+                sprintf(confidence, "%.2f", face.confidence);
+                osdRenderer_->setText(confidence, face.x, face.y + 3, OsdColor::Green, 20);
+                osdRenderer_->setRect(face.x, face.y, face.x + face.width, face.y + face.height, OsdColor::Red, 1);
+                needRender = true;
             }
-            osdRenderer_->render();
         }
 
+        if (needRender) osdRenderer_->render();
         osdRenderer_->overlayToI420(yuvData.data(), config_.width, config_.height);
 
         osdQueue_.push(std::move(yuvData));
