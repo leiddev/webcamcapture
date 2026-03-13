@@ -12,6 +12,7 @@ include(3rdparty/libyuv.cmake)
 include(3rdparty/x264.cmake)
 include(3rdparty/live555.cmake)
 include(3rdparty/freetype.cmake)
+include(3rdparty/libfacedetection.cmake)
 
 if(WIN32)
     add_definitions(-DWIN32_LEAN_AND_MEAN)
@@ -42,11 +43,18 @@ add_library(pipeline STATIC
     src/rtsp_server.cpp
     src/osd_renderer.cpp
     src/pipeline.cpp
+    src/face_detector.cpp
 )
+
+# for libfacedetection
+FIND_PACKAGE(OpenMP)
+if(OPENMP_FOUND)
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${OpenMP_CXX_FLAGS}")
+endif()
 
 target_include_directories(webcam PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_include_directories(pipeline PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(pipeline x264 libyuv libjpeg live555 freetype)
+target_link_libraries(pipeline x264 libyuv libjpeg live555 freetype libfacedetection)
 if(WIN32)
     target_link_libraries(pipeline ws2_32 shlwapi.lib)
 else()

@@ -286,6 +286,7 @@ int main(int argc, char* argv[]) {
         config.bitrate = bitrate;
         config.rtspPort = port;
         config.enableOsd = enableOsd;
+        config.enableFaceDetect = false;
         return runRtspMode(config) ? 0 : -1;
     } else {
         WebcamConfig config;

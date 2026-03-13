@@ -1,9 +1,13 @@
 #include "pipeline.h"
+#include "face_detector.h"
 
 #include <iostream>
 #include <chrono>
 #include <thread>
 #include <ctime>
+#include <mutex>
+
+#include "libyuv/convert_argb.h"
 
 VideoPipeline::VideoPipeline()
     : running_(false), captureFpsCounter_(0), convertFpsCounter_(0),
@@ -24,9 +28,10 @@ bool VideoPipeline::start(const Config& config) {
 
     captureQueue_.setBlocking(false);
     yuvQueue_.setBlocking(false);
+    faceQueue_.setBlocking(false);
     osdQueue_.setBlocking(false);
     h264Queue_.setBlocking(false);
-
+    
     webcam_ = std::make_unique<WebcamCapture>(WebcamConfig{config.deviceIndex, config.width, config.height, config.pixelFormat, config.fps});
     if (!webcam_->isOpened()) {
         std::cerr << "Failed to open camera" << std::endl;
@@ -54,6 +59,15 @@ bool VideoPipeline::start(const Config& config) {
         std::cout << "OSD enabled" << std::endl;
     }
 
+    if (config.enableFaceDetect) {
+        faceDetector_ = std::make_unique<FaceDetector>();
+        if (!faceDetector_->init()) {
+            std::cerr << "Failed to initialize face detector" << std::endl;
+            return false;
+        }
+        std::cout << "Face detection enabled" << std::endl;
+    }
+
     encoder_ = std::unique_ptr<H264Encoder>(new H264Encoder());
     if (!encoder_->init(config.width, config.height, config.fps, config.bitrate)) {
         std::cerr << "Failed to initialize H264 encoder" << std::endl;
@@ -73,6 +87,9 @@ bool VideoPipeline::start(const Config& config) {
 
     captureThread_ = std::thread(&VideoPipeline::captureLoop, this);
     convertThread_ = std::thread(&VideoPipeline::convertLoop, this);
+    if (config.enableFaceDetect) {
+        detectThread_ = std::thread(&VideoPipeline::detectLoop, this);
+    }
     if (config.enableOsd) {
         osdThread_ = std::thread(&VideoPipeline::osdLoop, this);
     }
@@ -90,11 +107,13 @@ void VideoPipeline::stop() {
 
     captureQueue_.setBlocking(false);
     yuvQueue_.setBlocking(false);
+    faceQueue_.setBlocking(false);
     osdQueue_.setBlocking(false);
     h264Queue_.setBlocking(false);
 
     if (captureThread_.joinable()) captureThread_.join();
     if (convertThread_.joinable()) convertThread_.join();
+    if (detectThread_.joinable()) detectThread_.join();
     if (osdThread_.joinable()) osdThread_.join();
     if (encodeThread_.joinable()) encodeThread_.join();
 
@@ -152,7 +171,9 @@ void VideoPipeline::convertLoop() {
             continue;
         }
 
-        if (config_.enableOsd) {
+        if (config_.enableFaceDetect) {
+            faceQueue_.push(std::move(yuvData));
+        } else if (config_.enableOsd) {
             yuvQueue_.push(std::move(yuvData));
         } else {
             osdQueue_.push(std::move(yuvData));
@@ -161,6 +182,83 @@ void VideoPipeline::convertLoop() {
     }
 
     std::cout << "Convert thread stopped" << std::endl;
+}
+
+void VideoPipeline::detectLoop() {
+    std::cout << "Detect thread started" << std::endl;
+
+    const int width = config_.width;
+    const int height = config_.height;
+    const int ySize = width * height;
+    const int uvSize = ySize / 4;
+
+    const int scale = 2;
+    const int detectWidth = width / scale;
+    const int detectHeight = height / scale;
+    const int detectStride = detectWidth * 3;
+
+    std::vector<uint8_t> scaledYuvData(detectWidth * detectHeight + detectWidth * detectHeight / 2);
+    std::vector<uint8_t> scaledRgbData(detectWidth * detectHeight * 3);
+
+    int frameCount = 0;
+    const int detectInterval = 3;
+
+    while (running_) {
+        std::vector<uint8_t> yuvData;
+
+        if (!faceQueue_.pop(yuvData, 100)) {
+            continue;
+        }
+
+        frameCount++;
+
+        std::vector<FaceRectangle> faces;
+        if (frameCount % detectInterval == 0) {
+            const uint8_t* yPlane = yuvData.data();
+            const uint8_t* uPlane = yuvData.data() + ySize;
+            const uint8_t* vPlane = yuvData.data() + ySize + uvSize;
+
+            uint8_t* scaleYPlane = scaledYuvData.data();
+            uint8_t* scaleUPlane = scaledYuvData.data() + ySize;
+            uint8_t* scaleVPlane = scaledYuvData.data() + ySize + uvSize;
+
+            libyuv::I420Scale(yPlane, width,
+              uPlane, width >> 1,
+              vPlane, width >> 1,
+              width, height,
+              scaleYPlane, detectWidth,
+              scaleUPlane, detectWidth >> 1,
+              scaleVPlane, detectWidth >> 1,
+              detectWidth, detectHeight,
+              libyuv::kFilterNone
+            );
+
+            libyuv::I420ToRGB24(
+                scaleYPlane, detectWidth,
+                scaleUPlane, detectWidth >> 1,
+                scaleVPlane, detectWidth >> 1,
+                scaledRgbData.data(),
+                detectStride,
+                detectWidth, detectHeight
+            );
+
+            faces = faceDetector_->detect(scaledRgbData.data(), detectWidth, detectHeight, detectStride);
+            for (auto& face : faces) {
+                face.x = face.x * scale;
+                face.y = face.y * scale;
+                face.width = face.width * scale;
+                face.height = face.height * scale;
+            }
+        }
+
+        {
+            std::lock_guard<std::mutex> lock(facesMutex_);
+            currentFaces_ = faces;
+        }
+        yuvQueue_.push(std::move(yuvData));
+    }
+
+    std::cout << "Detect thread stopped" << std::endl;
 }
 
 void VideoPipeline::osdLoop() {
@@ -187,6 +285,20 @@ void VideoPipeline::osdLoop() {
            osdRenderer_->setText(timestamp, 10, 10, OsdColor::Auto, config_.fontSize);
            osdRenderer_->render();
         }
+
+        if (config_.enableFaceDetect) {
+            osdRenderer_->clearLines();
+            std::vector<FaceRectangle> faces;
+            {
+                std::lock_guard<std::mutex> lock(facesMutex_);
+                faces = currentFaces_;
+            }
+            for (const auto& face : faces) {
+                osdRenderer_->setRect(face.x, face.y, face.x + face.width, face.y + face.height, OsdColor::Red, 2);
+            }
+            osdRenderer_->render();
+        }
+
         osdRenderer_->overlayToI420(yuvData.data(), config_.width, config_.height);
 
         osdQueue_.push(std::move(yuvData));

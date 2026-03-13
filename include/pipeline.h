@@ -5,6 +5,8 @@
 #include <atomic>
 #include <memory>
 #include <condition_variable>
+#include <mutex>
+#include <vector>
 
 #include "webcam_interface.h"
 #include "frame_queue.h"
@@ -12,6 +14,7 @@
 #include "h264_encoder.h"
 #include "rtsp_server.h"
 #include "osd_renderer.h"
+#include "face_detector.h"
 
 class VideoPipeline {
 public:
@@ -24,6 +27,7 @@ public:
         int bitrate = 2000000;
         int rtspPort = 8554;
         bool enableOsd = false;
+        bool enableFaceDetect = false;
         std::string fontPath;
         int fontSize = 24;
         std::string osdTextFormat;
@@ -59,22 +63,29 @@ public:
 private:
     void captureLoop();
     void convertLoop();
+    void detectLoop();
     void osdLoop();
     void encodeLoop();
 
     std::unique_ptr<WebcamCapture> webcam_;
     std::unique_ptr<YuvConverter> converter_;
     std::unique_ptr<OsdRenderer> osdRenderer_;
+    std::unique_ptr<FaceDetector> faceDetector_;
     std::unique_ptr<H264Encoder> encoder_;
     std::unique_ptr<RtspServer> rtspServer_;
 
     FrameQueue<WebcamFrame> captureQueue_{ 10 };
     FrameQueue<std::vector<uint8_t>> yuvQueue_{ 10 };
+    FrameQueue<std::vector<uint8_t>> faceQueue_{ 10 };
     FrameQueue<std::vector<uint8_t>> osdQueue_{ 10 };
     FrameQueue<H264Encoder::EncodedFrame> h264Queue_{ 30 };
 
+    std::vector<FaceRectangle> currentFaces_;
+    std::mutex facesMutex_;
+
     std::thread captureThread_;
     std::thread convertThread_;
+    std::thread detectThread_;
     std::thread osdThread_;
     std::thread encodeThread_;
 
