@@ -80,6 +80,7 @@ void printUsage(const char* programName) {
     std::cout << "  --fps <fps>        Video fps (default: 30)" << std::endl;
     std::cout << "  --bitrate <bps>    Video bitrate (default: 2000000)" << std::endl;
     std::cout << "  --no-osd           Disable OSD overlay (default: enabled)" << std::endl;
+    std::cout << "  --detect           Enable face detection (default: disabled)" << std::endl;
     std::cout << "  --help             Show this help" << std::endl;
     std::cout << std::endl;
     std::cout << "Default mode: RTSP streaming mode" << std::endl;
@@ -224,7 +225,7 @@ bool runRtspMode(const VideoPipeline::Config& config) {
                       << "/" << stats.h264QueueSize
                       << " | Drop(enc/stream): " << stats.encodeDrop
                       << "/" << stats.streamDrop
-                      << " | Delivered: " << stats.streamDelivered
+                      << " | Deli: " << stats.streamDelivered // Delivered
                       << "    " << std::flush;
             lastStatsTime = now;
         }
@@ -251,6 +252,7 @@ int main(int argc, char* argv[]) {
     int bitrate = 2000000;
     int port = 8554;
     bool enableOsd = true;
+    bool enableDetect = false;
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -275,6 +277,8 @@ int main(int argc, char* argv[]) {
             bitrate = std::stoi(argv[++i]);
         } else if (arg == "--no-osd") {
             enableOsd = false;
+        } else if (arg == "--detect") {
+            enableDetect = true;
         }
     }
 
@@ -288,7 +292,7 @@ int main(int argc, char* argv[]) {
         config.bitrate = bitrate;
         config.rtspPort = port;
         config.enableOsd = enableOsd;
-        config.enableDetect = false;
+        config.enableDetect = enableDetect;
         return runRtspMode(config) ? 0 : -1;
     } else {
         WebcamConfig config;
