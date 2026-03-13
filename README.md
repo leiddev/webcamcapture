@@ -1,6 +1,6 @@
 # Webcam Capture Program
 
-A cross-platform webcam capture application with real-time video processing pipeline and RTSP streaming support.
+A cross-platform webcam capture application with real-time video processing pipeline, RTSP streaming support, and CNN-based face detection.
 
 ## Features
 
@@ -12,6 +12,7 @@ A cross-platform webcam capture application with real-time video processing pipe
 - **Multi-threaded pipeline** - Optimized processing with separate capture, conversion, and encoding threads
 - **Zero-copy mode** - Optional zero-copy memory optimization for better performance
 - **No OpenCV dependency** - Lightweight implementation using native APIs
+- **Face detection** - CNN-based face detection with bounding box overlay using libfacedetection
 
 ## Dependencies
 
@@ -29,6 +30,7 @@ All third-party dependencies are integrated in `3rdparty/` and built automatical
 | x264 | H.264 video encoding |
 | live555 | RTSP streaming server |
 | freetype | Font rendering for OSD text |
+| libfacedetection | CNN-based face detection |
 
 ## Building
 
@@ -95,6 +97,7 @@ Common options:
 - `--fps <fps>` - Frame rate (default: 30)
 - `--bitrate <bps>` - Video bitrate (default: 2000000, ~2 Mbps)
 - `--no-osd` - **Disable OSD overlay** (default: enabled)
+- `--detect` - **Enable face detection** with bounding box overlay (default: disabled)
 - `--help` - Show help
 
 Examples:
@@ -103,11 +106,11 @@ Examples:
 # Default: RTSP mode, 1280x720@30fps, 2Mbps, port 8554, OSD enabled
 webcam_capture
 
-# RTSP mode at 1920x1080@25fps with OSD disabled
-webcam_capture --rtsp --width 1920 --height 1080 --fps 25 --no-osd
+# RTSP mode at 1280x720@30fps with OSD disabled
+webcam_capture --rtsp --width 1280 --height 720 --fps 30 --no-osd
 
 # JPEG capture mode
-webcam_capture --jpeg --device 1
+webcam_capture --jpeg
 ```
 
 ### RTSP URL
@@ -119,24 +122,28 @@ rtsp://<server-ip>:8554/live
 ## Pipeline Flow
 
 ```
-Webcam
-    ↓ (capture)
+Webcam Capture
+    ↓
 FrameQueue
-    ↓ (convert)
+    ↓
 YUV Converter
-    ↓ (convert)
+    ↓ 
 FrameQueue
-    ↓ (OSD)
-OSD Renderer
-    ↓ (render)
+    ↓
+Detector (optional)
+    ↓
 FrameQueue
-    ↓ (encode)
+    ↓ 
+OSD Renderer (optional)
+    ↓ 
+FrameQueue
+    ↓ 
 H.264 Encoder
-    ↓ (encode)
+    ↓
 FrameQueue
-    ↓ (stream)
+    ↓ 
 RTSP Server
-    ↓ (stream)
+    ↓ 
 Network
 ```
 
