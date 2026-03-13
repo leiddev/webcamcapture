@@ -207,17 +207,16 @@ void VideoPipeline::detectLoop() {
     int frameCount = 0;
     const int detectInterval = 3;
 
+    std::vector<FaceRectangle> faces;
+
     while (running_) {
         std::vector<uint8_t> yuvData;
 
         if (!convertQueue_.pop(yuvData, 100)) {
             continue;
         }
-
-        frameCount++;
-
-        std::vector<FaceRectangle> faces;
-        if (frameCount % detectInterval == 0) {
+    
+        if (++frameCount % detectInterval == 0) {
             const uint8_t* yPlane = yuvData.data();
             const uint8_t* uPlane = yuvData.data() + ySize;
             const uint8_t* vPlane = yuvData.data() + ySize + uvSize;
