@@ -192,7 +192,7 @@ void VideoPipeline::detectLoop() {
     const int ySize = width * height;
     const int uvSize = ySize / 4;
 
-    const int scale = 2;
+    const int scale = 4;
     const int detectWidth = width / scale;
     const int detectHeight = height / scale;
     const int detectStride = detectWidth * 3;
