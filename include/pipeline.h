@@ -27,7 +27,7 @@ public:
         int bitrate = 2000000;
         int rtspPort = 8554;
         bool enableOsd = false;
-        bool enableFaceDetect = false;
+        bool enableDetect = false;
         std::string fontPath;
         int fontSize = 24;
         std::string osdTextFormat;
@@ -36,11 +36,13 @@ public:
     struct Stats {
         int captureFps;
         int convertFps;
+        int detectFps;
         int osdFps;
         int encodeFps;
         int streamFps;
         int captureQueueSize;
-        int yuvQueueSize;
+        int convertQueueSize;
+        int detectQueueSize;
         int osdQueueSize;
         int h264QueueSize;
         int encodeDrop;
@@ -75,8 +77,8 @@ private:
     std::unique_ptr<RtspServer> rtspServer_;
 
     FrameQueue<WebcamFrame> captureQueue_{ 10 };
-    FrameQueue<std::vector<uint8_t>> yuvQueue_{ 10 };
-    FrameQueue<std::vector<uint8_t>> faceQueue_{ 10 };
+    FrameQueue<std::vector<uint8_t>> convertQueue_{ 10 };
+    FrameQueue<std::vector<uint8_t>> detectQueue_{ 10 };
     FrameQueue<std::vector<uint8_t>> osdQueue_{ 10 };
     FrameQueue<H264Encoder::EncodedFrame> h264Queue_{ 30 };
 
@@ -95,6 +97,7 @@ private:
 
     std::atomic<int> captureFpsCounter_;
     std::atomic<int> convertFpsCounter_;
+    std::atomic<int> detectFpsCounter_;
     std::atomic<int> osdFpsCounter_;
     std::atomic<int> encodeFpsCounter_;
     std::atomic<int> streamFpsCounter_;

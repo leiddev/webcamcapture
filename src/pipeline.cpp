@@ -27,8 +27,8 @@ bool VideoPipeline::start(const Config& config) {
     config_ = config;
 
     captureQueue_.setBlocking(false);
-    yuvQueue_.setBlocking(false);
-    faceQueue_.setBlocking(false);
+    convertQueue_.setBlocking(false);
+    detectQueue_.setBlocking(false);
     osdQueue_.setBlocking(false);
     h264Queue_.setBlocking(false);
     
@@ -59,10 +59,10 @@ bool VideoPipeline::start(const Config& config) {
         std::cout << "OSD enabled" << std::endl;
     }
 
-    if (config.enableFaceDetect) {
+    if (config.enableDetect) {
         faceDetector_ = std::make_unique<FaceDetector>();
         if (!faceDetector_->init()) {
-            std::cerr << "Failed to initialize face detector" << std::endl;
+            std::cerr << "Failed to initialize detector" << std::endl;
             return false;
         }
         std::cout << "Face detection enabled" << std::endl;
@@ -87,7 +87,7 @@ bool VideoPipeline::start(const Config& config) {
 
     captureThread_ = std::thread(&VideoPipeline::captureLoop, this);
     convertThread_ = std::thread(&VideoPipeline::convertLoop, this);
-    if (config.enableFaceDetect) {
+    if (config.enableDetect) {
         detectThread_ = std::thread(&VideoPipeline::detectLoop, this);
     }
     if (config.enableOsd) {
@@ -106,8 +106,8 @@ void VideoPipeline::stop() {
     running_ = false;
 
     captureQueue_.setBlocking(false);
-    yuvQueue_.setBlocking(false);
-    faceQueue_.setBlocking(false);
+    convertQueue_.setBlocking(false);
+    detectQueue_.setBlocking(false);
     osdQueue_.setBlocking(false);
     h264Queue_.setBlocking(false);
 
@@ -119,6 +119,10 @@ void VideoPipeline::stop() {
 
     if (webcam_) {
         webcam_->stopCapture();
+    }
+
+    if (faceDetector_) {
+        faceDetector_->release();
     }
 
     if (osdRenderer_) {
@@ -171,13 +175,7 @@ void VideoPipeline::convertLoop() {
             continue;
         }
 
-        if (config_.enableFaceDetect) {
-            faceQueue_.push(std::move(yuvData));
-        } else if (config_.enableOsd) {
-            yuvQueue_.push(std::move(yuvData));
-        } else {
-            osdQueue_.push(std::move(yuvData));
-        }
+        convertQueue_.push(std::move(yuvData));
         convertFpsCounter_++;
     }
 
@@ -196,9 +194,15 @@ void VideoPipeline::detectLoop() {
     const int detectWidth = width / scale;
     const int detectHeight = height / scale;
     const int detectStride = detectWidth * 3;
+    const int detectYSize = detectWidth * detectHeight;
+    const int detectUvSize = detectYSize / 4;
 
     std::vector<uint8_t> scaledYuvData(detectWidth * detectHeight + detectWidth * detectHeight / 2);
     std::vector<uint8_t> scaledRgbData(detectWidth * detectHeight * 3);
+
+    uint8_t* const scaleYPlane = scaledYuvData.data();
+    uint8_t* const scaleUPlane = scaledYuvData.data() + detectYSize;
+    uint8_t* const scaleVPlane = scaledYuvData.data() + detectYSize + detectUvSize;
 
     int frameCount = 0;
     const int detectInterval = 3;
@@ -206,7 +210,7 @@ void VideoPipeline::detectLoop() {
     while (running_) {
         std::vector<uint8_t> yuvData;
 
-        if (!faceQueue_.pop(yuvData, 100)) {
+        if (!convertQueue_.pop(yuvData, 100)) {
             continue;
         }
 
@@ -217,10 +221,6 @@ void VideoPipeline::detectLoop() {
             const uint8_t* yPlane = yuvData.data();
             const uint8_t* uPlane = yuvData.data() + ySize;
             const uint8_t* vPlane = yuvData.data() + ySize + uvSize;
-
-            uint8_t* scaleYPlane = scaledYuvData.data();
-            uint8_t* scaleUPlane = scaledYuvData.data() + ySize;
-            uint8_t* scaleVPlane = scaledYuvData.data() + ySize + uvSize;
 
             libyuv::I420Scale(yPlane, width,
               uPlane, width >> 1,
@@ -255,7 +255,8 @@ void VideoPipeline::detectLoop() {
             std::lock_guard<std::mutex> lock(facesMutex_);
             currentFaces_ = faces;
         }
-        yuvQueue_.push(std::move(yuvData));
+        detectQueue_.push(std::move(yuvData));
+        detectFpsCounter_++;
     }
 
     std::cout << "Detect thread stopped" << std::endl;
@@ -270,8 +271,14 @@ void VideoPipeline::osdLoop() {
     while (running_) {
         std::vector<uint8_t> yuvData;
 
-        if (!yuvQueue_.pop(yuvData, 100)) {
-            continue;
+        if (config_.enableDetect) {
+            if (!detectQueue_.pop(yuvData, 100)) {
+                continue;
+            }
+        } else {
+            if (!convertQueue_.pop(yuvData, 100)) {
+                continue;
+            }
         }
 
         time_t now = time(nullptr);
@@ -286,7 +293,7 @@ void VideoPipeline::osdLoop() {
            osdRenderer_->render();
         }
 
-        if (config_.enableFaceDetect) {
+        if (config_.enableDetect) {
             osdRenderer_->clearLines();
             std::vector<FaceRectangle> faces;
             {
@@ -314,8 +321,18 @@ void VideoPipeline::encodeLoop() {
     while (running_) {
         std::vector<uint8_t> yuvData;
 
-        if (!osdQueue_.pop(yuvData, 100)) {
-            continue;
+        if (config_.enableOsd) {
+            if (!osdQueue_.pop(yuvData, 100)) {
+                continue;
+            }
+        } else if (config_.enableDetect) {
+            if (!detectQueue_.pop(yuvData, 100)) {
+                continue;
+            }
+        } else {
+            if (!convertQueue_.pop(yuvData, 100)) {
+                continue;
+            }
         }
 
         auto nals = encoder_->encodeNals(yuvData.data());
@@ -352,12 +369,14 @@ VideoPipeline::Stats VideoPipeline::getStats() {
     if (elapsed > 0) {
         stats.captureFps = static_cast<int>(captureFpsCounter_.load() / elapsed);
         stats.convertFps = static_cast<int>(convertFpsCounter_.load() / elapsed);
+        stats.detectFps = static_cast<int>(detectFpsCounter_.load() / elapsed);
         stats.osdFps = static_cast<int>(osdFpsCounter_.load() / elapsed);
         stats.encodeFps = static_cast<int>(encodeFpsCounter_.load() / elapsed);
         stats.streamFps = static_cast<int>(streamFpsCounter_.load() / elapsed);
 
         captureFpsCounter_.store(0);
         convertFpsCounter_.store(0);
+        detectFpsCounter_.store(0);
         osdFpsCounter_.store(0);
         encodeFpsCounter_.store(0);
         streamFpsCounter_.store(0);
@@ -365,7 +384,8 @@ VideoPipeline::Stats VideoPipeline::getStats() {
     }
 
     stats.captureQueueSize = static_cast<int>(captureQueue_.size());
-    stats.yuvQueueSize = static_cast<int>(yuvQueue_.size());
+    stats.convertQueueSize = static_cast<int>(convertQueue_.size());
+    stats.detectQueueSize = static_cast<int>(detectQueue_.size());
     stats.osdQueueSize = static_cast<int>(osdQueue_.size());
     stats.h264QueueSize = static_cast<int>(h264Queue_.size());
     stats.encodeDrop = static_cast<int>(encodeDropCounter_.exchange(0));
