@@ -5,10 +5,12 @@
 #include <cstring>
 #include <ctime>
 #include <cstdint>
+#include <cctype>
 #ifdef _WIN32
 #include <windows.h>
 #else
 #include <unistd.h>
+#include <sys/select.h>
 #endif
 
 #include "webcam_interface.h"
@@ -65,6 +67,37 @@ void sleep_ms(int milliseconds) {
     Sleep(milliseconds);
 #else
     usleep(milliseconds * 1000);
+#endif
+}
+
+bool checkKey(char key) {
+    char upperKey = std::toupper(static_cast<unsigned char>(key));
+#ifdef _WIN32
+    return (GetAsyncKeyState(upperKey) & 0x8000) != 0;
+#else
+    static char bufferedKey = 0;
+    static bool buffered = false;
+
+    fd_set rfds;
+    struct timeval tv;
+    FD_ZERO(&rfds);
+    FD_SET(STDIN_FILENO, &rfds);
+    tv.tv_sec = 0;
+    tv.tv_usec = 10000;
+
+    if (select(STDIN_FILENO + 1, &rfds, NULL, NULL, &tv) > 0) {
+        char readKey;
+        if ((read(STDIN_FILENO, &readKey, 1) > 0) && (readKey != '\n')) {
+            bufferedKey = readKey;
+            buffered = true;
+        }
+    }
+
+    if (buffered && std::toupper(static_cast<unsigned char>(bufferedKey)) == upperKey) {
+        buffered = false;
+        return true;
+    }
+    return false;
 #endif
 }
 
@@ -130,26 +163,13 @@ bool runJpegMode(const WebcamConfig& config) {
 
         frameCount++;
 
-#ifdef _WIN32
-        if (GetAsyncKeyState('S') & 0x8000) {
+        if (checkKey('S')) {
             std::string filename = "snapshot_" + generateTimestamp() + ".jpg";
             saveAsJpeg(frame, filename, 95);
-        }
-        if (GetAsyncKeyState('Q') & 0x8000) {
-            std::cout << "Quitting..." << std::endl;
-            break;
-        }
-#else
-        std::cout << "\rFrame: " << frameCount << " (Press 's'+Enter to save, 'q'+Enter to quit) " << std::flush;
-        char key = getchar();
-        if (key == 's' || key == 'S') {
-            std::string filename = "snapshot_" + generateTimestamp() + ".jpg";
-            saveAsJpeg(frame, filename, 95);
-        } else if (key == 'q' || key == 'Q') {
+        } else if (checkKey('Q')) {
             std::cout << "\nQuitting..." << std::endl;
             break;
         }
-#endif
 
         if (frameCount % saveInterval == 0) {
             std::string filename = "auto_capture_" + generateTimestamp() + ".jpg";
@@ -188,26 +208,10 @@ bool runRtspMode(const VideoPipeline::Config& config) {
     auto lastStatsTime = std::chrono::steady_clock::now();
 
     while (pipeline.isRunning()) {
-#ifdef _WIN32
-        if (GetAsyncKeyState('Q') & 0x8000) {
+        if (checkKey('Q')) {
             std::cout << "\nQuitting..." << std::endl;
             break;
         }
-#else
-        fd_set rfds;
-        struct timeval tv;
-        FD_ZERO(&rfds);
-        FD_SET(STDIN_FILENO, &rfds);
-        tv.tv_sec = 0;
-        tv.tv_usec = 100000;
-        if (select(1, &rfds, NULL, NULL, &tv) > 0) {
-            char key;
-            if (read(STDIN_FILENO, &key, 1) > 0 && (key == 'q' || key == 'Q')) {
-                std::cout << "\nQuitting..." << std::endl;
-                break;
-            }
-        }
-#endif
 
         auto now = std::chrono::steady_clock::now();
         auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - lastStatsTime).count();
