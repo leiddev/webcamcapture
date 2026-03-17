@@ -13,12 +13,6 @@ H264FramedSource::H264FramedSource(UsageEnvironment& env,
 }
 
 H264FramedSource::~H264FramedSource() {
-    if (currentFrame_.data) {
-        delete[] currentFrame_.data;
-        currentFrame_.data = nullptr;
-        currentFrame_.size = 0;
-    }
-
     // Cancel any pending delayed task callbacks into this object:
     if (nextTask() != nullptr) {
         envir().taskScheduler().unscheduleDelayedTask(nextTask());
@@ -74,9 +68,6 @@ void H264FramedSource::deliverFrame() {
             break;
         }
         dropCount_++;
-        if (stale.data) {
-            delete[] stale.data;
-        }
     }
 
     unsigned frameSize = static_cast<unsigned>(currentFrame_.size);
@@ -103,12 +94,6 @@ void H264FramedSource::deliverFrame() {
 
     gettimeofday(&fPresentationTime, nullptr);
     fDurationInMicroseconds = 33333; // ~30fps
-
-    // Release the encoder buffer now that we've copied it into live555's buffer.
-    if (currentFrame_.data) {
-        delete[] currentFrame_.data;
-        currentFrame_.data = nullptr;
-    }
     currentFrame_.size = 0;
 
     deliveredCount_++;

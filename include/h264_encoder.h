@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <vector>
 #include <string>
@@ -19,6 +20,83 @@ public:
         int64_t dts;
         
         EncodedFrame() : data(nullptr), size(0), keyframe(false), pts(0), dts(0) {}
+
+        EncodedFrame(uint8_t* new_data, size_t size, bool keyframe, int64_t pts, int64_t dts)
+            : size(size), keyframe(keyframe), pts(pts), dts(dts) {
+            data = new uint8_t[size];
+            if (data) {
+                memcpy(data, new_data, size);
+            }
+        }
+        
+        // Copy constructor - deep copy
+        EncodedFrame(const EncodedFrame& other)
+            : data(nullptr), size(0), keyframe(other.keyframe), pts(other.pts), dts(other.dts) {
+            if (other.size > 0 && other.data != nullptr) {
+                data = new uint8_t[other.size];
+                memcpy(data, other.data, other.size);
+                size = other.size;
+            }
+        }
+        
+        // Move constructor
+        EncodedFrame(EncodedFrame&& other) noexcept
+            : data(other.data), size(other.size), keyframe(other.keyframe),
+              pts(other.pts), dts(other.dts) {
+            other.data = nullptr;
+            other.size = 0;
+        }
+        
+        // Copy assignment operator
+        EncodedFrame& operator=(const EncodedFrame& other) {
+            if (this != &other) {
+                delete[] data;
+                data = nullptr;
+                size = 0;
+                keyframe = other.keyframe;
+                pts = other.pts;
+                dts = other.dts;
+                if (other.size > 0 && other.data != nullptr) {
+                    data = new uint8_t[other.size];
+                    memcpy(data, other.data, other.size);
+                    size = other.size;
+                }
+            }
+            return *this;
+        }
+        
+        // Move assignment operator
+        EncodedFrame& operator=(EncodedFrame&& other) noexcept {
+            if (this != &other) {
+                delete[] data;
+                data = other.data;
+                size = other.size;
+                keyframe = other.keyframe;
+                pts = other.pts;
+                dts = other.dts;
+                other.data = nullptr;
+                other.size = 0;
+            }
+            return *this;
+        }
+        
+        // Destructor - frees memory
+        ~EncodedFrame() {
+            if (data) {
+                delete[] data;
+                data = nullptr;
+            }
+        }
+
+        bool empty() const { return data == nullptr || size == 0; }
+
+        void release() {
+            if (data) {
+                delete[] data;
+                data = nullptr;
+            }
+            size = 0;
+        }
     };
 
     H264Encoder();
@@ -29,7 +107,6 @@ public:
 
     EncodedFrame encode(const uint8_t* i420Data);
     std::vector<EncodedFrame> encodeNals(const uint8_t* i420Data);
-    void release(EncodedFrame& frame);
 
     std::vector<uint8_t> getSPS() const { return sps_; }
     std::vector<uint8_t> getPPS() const { return pps_; }

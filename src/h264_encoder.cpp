@@ -253,27 +253,17 @@ std::vector<H264Encoder::EncodedFrame> H264Encoder::encodeNals(const uint8_t* i4
             continue;  // Skip malformed NALs
         }
 
-        EncodedFrame frame;
-        frame.size = static_cast<size_t>(nals[i].i_payload);
-        frame.data = new uint8_t[frame.size];
-        memcpy(frame.data, nals[i].p_payload, frame.size);
-
-        frame.keyframe = isKeyframe;
-        frame.pts = picOut_.i_pts;
-        frame.dts = picOut_.i_dts;
-
+        EncodedFrame frame(
+            nals[i].p_payload,
+            static_cast<size_t>(nals[i].i_payload),
+            isKeyframe,
+            picOut_.i_pts,
+            picOut_.i_dts
+        );
         frames.push_back(std::move(frame));
     }
 
     return frames;
-}
-
-void H264Encoder::release(EncodedFrame& frame) {
-    if (frame.data) {
-        delete[] frame.data;
-        frame.data = nullptr;
-    }
-    frame.size = 0;
 }
 
 void H264Encoder::forceKeyFrame() {

@@ -374,26 +374,14 @@ void VideoPipeline::encodeLoop() {
             if (h264Queue_.size() > 25) {
                 H264Encoder::EncodedFrame dropped;
                 h264Queue_.tryPop(dropped);
-                if (dropped.data) {
-                    delete[] dropped.data;
-                }
                 encodeDropCounter_++;
             }
 
-            h264Queue_.tryPush(std::move(nal));
-
             if (config_.enableMp4Record && mp4Writer_) {
-                H264Encoder::EncodedFrame mp4Frame;
-                mp4Frame.size = nal.size;
-                mp4Frame.keyframe = nal.keyframe;
-                mp4Frame.pts = nal.pts;
-                mp4Frame.dts = nal.dts;
-                if (nal.size > 0 && nal.data != nullptr) {
-                    mp4Frame.data = new uint8_t[nal.size];
-                    memcpy(mp4Frame.data, nal.data, nal.size);
-                }
-                mp4Queue_.tryPush(std::move(mp4Frame));
+              mp4Queue_.tryPush(H264Encoder::EncodedFrame(nal));
             }
+
+            h264Queue_.tryPush(std::move(nal));
         }
         encodeFpsCounter_++;
     }
@@ -413,10 +401,6 @@ void VideoPipeline::mp4RecordLoop() {
 
         if (mp4Writer_ && mp4Writer_->isRecording()) {
             mp4Writer_->writeFrame(frame);
-        }
-
-        if (frame.data) {
-            delete[] frame.data;
         }
     }
 
