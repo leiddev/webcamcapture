@@ -248,16 +248,15 @@ std::vector<H264Encoder::EncodedFrame> H264Encoder::encodeNals(const uint8_t* i4
 
     // AVCC format: first 4 bytes are length prefix (big-endian), followed by NAL data.
     // DiscreteFramer expects bare NAL unit without any prefix.
-    // Skip the 4-byte length prefix.
     for (int i = 0; i < nalCount; ++i) {
         if (nals[i].i_payload <= 4) {
             continue;  // Skip malformed NALs
         }
 
         EncodedFrame frame;
-        frame.size = static_cast<size_t>(nals[i].i_payload - 4);
+        frame.size = static_cast<size_t>(nals[i].i_payload);
         frame.data = new uint8_t[frame.size];
-        memcpy(frame.data, nals[i].p_payload + 4, frame.size);
+        memcpy(frame.data, nals[i].p_payload, frame.size);
 
         frame.keyframe = isKeyframe;
         frame.pts = picOut_.i_pts;

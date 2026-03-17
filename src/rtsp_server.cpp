@@ -79,7 +79,16 @@ void H264FramedSource::deliverFrame() {
         }
     }
 
-    const unsigned frameSize = static_cast<unsigned>(currentFrame_.size);
+    unsigned frameSize = static_cast<unsigned>(currentFrame_.size);
+    // first 4 bytes maybe length prefix (big-endian), followed by NAL data.
+    const unsigned frameSize_field = (currentFrame_.data[0] << 24) | (currentFrame_.data[1] << 16) |
+      (currentFrame_.data[2] << 8) | currentFrame_.data[3]; 
+    unsigned data_offset = 0;
+    if (frameSize - 4 == frameSize_field) { // first 4 bytes are length prefix (big-endian), followed by NAL data.
+        // skip length prefix, live555 not need this
+        frameSize -= 4;
+        data_offset = 4;
+    }
     if (frameSize > fMaxSize) {
         fFrameSize = fMaxSize;
         fNumTruncatedBytes = frameSize - fMaxSize;
@@ -89,7 +98,7 @@ void H264FramedSource::deliverFrame() {
     }
 
     if (fFrameSize > 0) {
-        memcpy(fTo, currentFrame_.data, fFrameSize);
+        memcpy(fTo, currentFrame_.data + data_offset, fFrameSize);
     }
 
     gettimeofday(&fPresentationTime, nullptr);

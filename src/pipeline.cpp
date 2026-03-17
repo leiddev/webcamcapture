@@ -384,18 +384,13 @@ void VideoPipeline::encodeLoop() {
 
             if (config_.enableMp4Record && mp4Writer_) {
                 H264Encoder::EncodedFrame mp4Frame;
-                mp4Frame.size = nal.size + 4;
+                mp4Frame.size = nal.size;
                 mp4Frame.keyframe = nal.keyframe;
                 mp4Frame.pts = nal.pts;
                 mp4Frame.dts = nal.dts;
                 if (nal.size > 0 && nal.data != nullptr) {
-                    mp4Frame.data = new uint8_t[nal.size + 4];
-                    int length_bigendian = ((nal.size & 0xFF000000) >> 24) | // 4 byte length field
-                      ((nal.size & 0x00FF0000) >> 8) |
-                      ((nal.size & 0x0000FF00) << 8) |
-                      ((nal.size & 0x000000FF) << 24);
-                    memcpy(mp4Frame.data, &length_bigendian, 4);
-                    memcpy(mp4Frame.data + 4, nal.data, nal.size);
+                    mp4Frame.data = new uint8_t[nal.size];
+                    memcpy(mp4Frame.data, nal.data, nal.size);
                 }
                 mp4Queue_.tryPush(std::move(mp4Frame));
             }
