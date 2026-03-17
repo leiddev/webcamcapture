@@ -13,6 +13,7 @@ include(3rdparty/x264.cmake)
 include(3rdparty/live555.cmake)
 include(3rdparty/freetype.cmake)
 include(3rdparty/libfacedetection.cmake)
+include(3rdparty/mp4v2.cmake)
 
 if(WIN32)
     add_definitions(-DWIN32_LEAN_AND_MEAN)
@@ -44,6 +45,7 @@ add_library(pipeline STATIC
     src/osd_renderer.cpp
     src/pipeline.cpp
     src/face_detector.cpp
+    src/mp4_writer.cpp
 )
 
 # for libfacedetection
@@ -54,16 +56,16 @@ endif()
 
 target_include_directories(webcam PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_include_directories(pipeline PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(pipeline x264 libyuv libjpeg live555 freetype libfacedetection)
+target_link_libraries(pipeline x264 libyuv libjpeg live555 freetype libfacedetection mp4v2)
 if(WIN32)
     target_link_libraries(pipeline ws2_32 shlwapi.lib)
 else()
     target_link_libraries(pipeline dl z)
 endif()
-target_compile_definitions(pipeline PRIVATE NO_OPENSSL LIVEMEDIA_API=)
+target_compile_definitions(pipeline PRIVATE NO_OPENSSL LIVEMEDIA_API= MP4V2_USE_STATIC_LIB)
 
 add_executable(webcam_capture main.cpp)
-target_compile_definitions(webcam_capture PRIVATE NO_OPENSSL LIVEMEDIA_API=)
+target_compile_definitions(webcam_capture PRIVATE NO_OPENSSL LIVEMEDIA_API= MP4V2_USE_STATIC_LIB)
 target_link_libraries(webcam_capture webcam pipeline)
 
 message(STATUS "Build completed for ${CMAKE_SYSTEM_NAME}")

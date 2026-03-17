@@ -6,6 +6,7 @@
 #include <thread>
 #include <ctime>
 #include <mutex>
+#include <cstring>
 
 #include "libyuv/convert_argb.h"
 
@@ -31,6 +32,7 @@ bool VideoPipeline::start(const Config& config) {
     detectQueue_.setBlocking(false);
     osdQueue_.setBlocking(false);
     h264Queue_.setBlocking(false);
+    mp4Queue_.setBlocking(false);
     
     webcam_ = std::make_unique<WebcamCapture>(WebcamConfig{config.deviceIndex, config.width, config.height, config.pixelFormat, config.fps});
     if (!webcam_->isOpened()) {
@@ -83,6 +85,17 @@ bool VideoPipeline::start(const Config& config) {
     rtspServer_->setVideoSource(&h264Queue_);
     rtspServer_->start();
 
+    if (config.enableMp4Record) {
+        mp4Writer_ = std::make_unique<Mp4Writer>();
+        if (!mp4Writer_->init(config.mp4Filename, config.width, config.height,
+                              config.fps, encoder_->getSPS(), encoder_->getPPS())) {
+            std::cerr << "Failed to initialize MP4 writer" << std::endl;
+            mp4Writer_.reset();
+        } else {
+            std::cout << "MP4 recording enabled: " << config.mp4Filename << std::endl;
+        }
+    }
+
     running_ = true;
 
     captureThread_ = std::thread(&VideoPipeline::captureLoop, this);
@@ -94,6 +107,10 @@ bool VideoPipeline::start(const Config& config) {
         osdThread_ = std::thread(&VideoPipeline::osdLoop, this);
     }
     encodeThread_ = std::thread(&VideoPipeline::encodeLoop, this);
+
+    if (config.enableMp4Record && mp4Writer_) {
+        mp4RecordThread_ = std::thread(&VideoPipeline::mp4RecordLoop, this);
+    }
 
     return true;
 }
@@ -110,12 +127,14 @@ void VideoPipeline::stop() {
     detectQueue_.setBlocking(false);
     osdQueue_.setBlocking(false);
     h264Queue_.setBlocking(false);
+    mp4Queue_.setBlocking(false);
 
     if (captureThread_.joinable()) captureThread_.join();
     if (convertThread_.joinable()) convertThread_.join();
     if (detectThread_.joinable()) detectThread_.join();
     if (osdThread_.joinable()) osdThread_.join();
     if (encodeThread_.joinable()) encodeThread_.join();
+    if (mp4RecordThread_.joinable()) mp4RecordThread_.join();
 
     if (webcam_) {
         webcam_->stopCapture();
@@ -130,6 +149,11 @@ void VideoPipeline::stop() {
     }
 
     rtspServer_->stop();
+
+    if (mp4Writer_) {
+        mp4Writer_->close();
+        mp4Writer_.reset();
+    }
 }
 
 void VideoPipeline::captureLoop() {
@@ -345,7 +369,7 @@ void VideoPipeline::encodeLoop() {
         }
 
         for (auto& nal : nals) {
-            // Drop the oldest NAL only when the queue is critically full (> 25/60).
+            // Drop the oldest NAL only when the queue is critically full (> 25/30).
             // A small backlog is normal; only discard under sustained back-pressure.
             if (h264Queue_.size() > 25) {
                 H264Encoder::EncodedFrame dropped;
@@ -357,11 +381,51 @@ void VideoPipeline::encodeLoop() {
             }
 
             h264Queue_.tryPush(std::move(nal));
+
+            if (config_.enableMp4Record && mp4Writer_) {
+                H264Encoder::EncodedFrame mp4Frame;
+                mp4Frame.size = nal.size + 4;
+                mp4Frame.keyframe = nal.keyframe;
+                mp4Frame.pts = nal.pts;
+                mp4Frame.dts = nal.dts;
+                if (nal.size > 0 && nal.data != nullptr) {
+                    mp4Frame.data = new uint8_t[nal.size + 4];
+                    int length_bigendian = ((nal.size & 0xFF000000) >> 24) | // 4 byte length field
+                      ((nal.size & 0x00FF0000) >> 8) |
+                      ((nal.size & 0x0000FF00) << 8) |
+                      ((nal.size & 0x000000FF) << 24);
+                    memcpy(mp4Frame.data, &length_bigendian, 4);
+                    memcpy(mp4Frame.data + 4, nal.data, nal.size);
+                }
+                mp4Queue_.tryPush(std::move(mp4Frame));
+            }
         }
         encodeFpsCounter_++;
     }
 
     std::cout << "Encode thread stopped" << std::endl;
+}
+
+void VideoPipeline::mp4RecordLoop() {
+    std::cout << "MP4 record thread started" << std::endl;
+
+    while (running_) {
+        H264Encoder::EncodedFrame frame;
+
+        if (!mp4Queue_.pop(frame, 100)) {
+            continue;
+        }
+
+        if (mp4Writer_ && mp4Writer_->isRecording()) {
+            mp4Writer_->writeFrame(frame);
+        }
+
+        if (frame.data) {
+            delete[] frame.data;
+        }
+    }
+
+    std::cout << "MP4 record thread stopped" << std::endl;
 }
 
 VideoPipeline::Stats VideoPipeline::getStats() {

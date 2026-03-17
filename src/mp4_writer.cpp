@@ -1,0 +1,154 @@
+#include "mp4_writer.h"
+#include "mp4v2/mp4v2.h"
+
+#include <iostream>
+#include <cstring>
+
+Mp4Writer::Mp4Writer()
+    : mp4File_(nullptr), videoTrack_(0),
+      width_(0), height_(0), fps_(0), timeScale_(90000), sampleDuration_(0),
+      recording_(false), initialized_(false) {
+}
+
+Mp4Writer::~Mp4Writer() {
+    close();
+}
+
+bool Mp4Writer::init(const std::string& filename, int width, int height, int fps,
+                     const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) {
+    if (initialized_) {
+        std::cerr << "Mp4Writer: Already initialized" << std::endl;
+        return false;
+    }
+
+    width_ = width;
+    height_ = height;
+    fps_ = fps;
+
+    // Calculate timescale and sample duration
+    // Use 90000 as timescale, which is common for H.264
+    timeScale_ = 90000;
+    sampleDuration_ = timeScale_ / fps;
+
+    // Create MP4 file
+    mp4File_ = MP4Create(filename.c_str(), 0);
+    if (mp4File_ == MP4_INVALID_FILE_HANDLE) {
+        std::cerr << "Mp4Writer: Failed to create MP4 file: " << filename << std::endl;
+        mp4File_ = nullptr;
+        return false;
+    }
+
+    // Add H.264 video track
+    // Extract AVCProfileIndication, profile_compat, AVCLevelIndication from SPS
+    uint8_t AVCProfileIndication = sps.size() >= 4 ? sps[1] : 77;  // Default Main Profile
+    uint8_t profile_compat = sps.size() >= 5 ? sps[2] : 0;
+    uint8_t AVCLevelIndication = sps.size() >= 6 ? sps[3] : 31;    // Default Level 3.1
+
+    videoTrack_ = MP4AddH264VideoTrack(
+        mp4File_,
+        timeScale_,
+        sampleDuration_,
+        width_,
+        height_,
+        AVCProfileIndication,
+        profile_compat,
+        AVCLevelIndication,
+        3  // sampleLenFieldSizeMinusOne (4-byte length field)
+    );
+
+    if (videoTrack_ == MP4_INVALID_TRACK_ID) {
+        std::cerr << "Mp4Writer: Failed to add H.264 video track" << std::endl;
+        MP4Close(mp4File_, 0);
+        mp4File_ = nullptr;
+        return false;
+    }
+
+    // Write SPS and PPS
+    if (!sps.empty()) {
+        MP4AddH264SequenceParameterSet(mp4File_, videoTrack_, sps.data(), sps.size());
+    }
+    if (!pps.empty()) {
+        MP4AddH264PictureParameterSet(mp4File_, videoTrack_, pps.data(), pps.size());
+    }
+
+    recording_ = true;
+    initialized_ = true;
+
+    std::cout << "Mp4Writer: Created MP4 file: " << filename
+              << " (" << width << "x" << height << "@" << fps << ")" << std::endl;
+
+    return true;
+}
+
+void Mp4Writer::close() {
+    if (!initialized_) {
+        return;
+    }
+
+    recording_ = false;
+
+    if (mp4File_ != nullptr && mp4File_ != MP4_INVALID_FILE_HANDLE) {
+        MP4Close(mp4File_, 0);
+        mp4File_ = nullptr;
+    }
+
+    initialized_ = false;
+    std::cout << "Mp4Writer: Closed" << std::endl;
+}
+
+void Mp4Writer::writeFrame(const H264Encoder::EncodedFrame& frame) {
+    if (!initialized_ || !recording_ || mp4File_ == nullptr) {
+        return;
+    }
+
+    if (frame.data == nullptr || frame.size == 0) {
+        return;
+    }
+
+    // H.264 NAL units typically start with start code 0x00 0x00 0x00 0x01 or 0x00 0x00 0x01
+    // MP4 requires NAL unit content (without start code) prefixed with 4-byte length field
+    // MP4AddH264VideoTrack was configured with 3 as sampleLenFieldSizeMinusOne
+    // So we can write NAL data directly, the library will add length field automatically
+
+    // Find and skip start code
+    const uint8_t* data = frame.data;
+    size_t size = frame.size;
+    size_t offset = 0;
+
+    // Skip start code 0x00 0x00 0x00 0x01 or 0x00 0x00 0x01
+    if (size >= 4 && data[0] == 0x00 && data[1] == 0x00 && data[2] == 0x00 && data[3] == 0x01) {
+        offset = 4;
+    } else if (size >= 3 && data[0] == 0x00 && data[1] == 0x00 && data[2] == 0x01) {
+        offset = 3;
+    }
+
+    size_t nalSize = size - offset;
+    if (nalSize == 0) {
+        return;
+    }
+
+    // Calculate PTS and DTS (convert to timescale)
+    MP4Duration pts = frame.pts * timeScale_ / fps_;
+    MP4Duration dts = frame.dts * timeScale_ / fps_;
+
+    // Write sample
+    // Note: isSyncSample = true indicates keyframe (I-frame)
+    std::lock_guard<std::mutex> lock(mutex_);
+    bool result = MP4WriteSample(
+        mp4File_,
+        videoTrack_,
+        data + offset,
+        nalSize,
+        sampleDuration_,  // duration
+        0,                 // renderingOffset
+        frame.keyframe    // isSyncSample
+    );
+
+    if (!result) {
+        std::cerr << "Mp4Writer: Failed to write sample" << std::endl;
+    }
+}
+
+void Mp4Writer::setRecording(bool recording) {
+    recording_ = recording;
+}

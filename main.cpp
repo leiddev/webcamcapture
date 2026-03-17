@@ -114,6 +114,7 @@ void printUsage(const char* programName) {
     std::cout << "  --bitrate <bps>    Video bitrate (default: 2000000)" << std::endl;
     std::cout << "  --no-osd           Disable OSD overlay (default: enabled)" << std::endl;
     std::cout << "  --detect           Enable face detection (default: disabled)" << std::endl;
+    std::cout << "  --record [file]    Enable MP4 recording (optional filename)" << std::endl;
     std::cout << "  --help             Show this help" << std::endl;
     std::cout << std::endl;
     std::cout << "Default mode: RTSP streaming mode" << std::endl;
@@ -257,6 +258,8 @@ int main(int argc, char* argv[]) {
     int port = 8554;
     bool enableOsd = true;
     bool enableDetect = false;
+    bool enableMp4Record = false;
+    std::string mp4Filename = "output.mp4";
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -283,6 +286,13 @@ int main(int argc, char* argv[]) {
             enableOsd = false;
         } else if (arg == "--detect") {
             enableDetect = true;
+        } else if (arg == "--record") {
+            enableMp4Record = true;
+            if (i + 1 < argc && argv[i + 1][0] != '-') {
+                mp4Filename = argv[++i];
+            } else {
+                mp4Filename = "record_" + generateTimestamp() + ".mp4";
+            }
         }
     }
 
@@ -297,6 +307,8 @@ int main(int argc, char* argv[]) {
         config.rtspPort = port;
         config.enableOsd = enableOsd;
         config.enableDetect = enableDetect;
+        config.enableMp4Record = enableMp4Record;
+        config.mp4Filename = mp4Filename;
         return runRtspMode(config) ? 0 : -1;
     } else {
         WebcamConfig config;
