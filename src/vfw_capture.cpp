@@ -82,14 +82,7 @@ LRESULT CALLBACK FrameCallbackProc(HWND hWnd, LPVIDEOHDR lpVHdr) {
         bool isJpeg = isJpegData(lpVHdr->lpData, lpVHdr->dwBytesUsed);
         long actualSize = lpVHdr->dwBytesUsed;
 
-        WebcamFrame frame;
-        frame.data = new uint8_t[actualSize];
-        memcpy(frame.data, lpVHdr->lpData, actualSize);
-        frame.width = 0;
-        frame.height = 0;
-        frame.channels = 3;
-        frame.size = actualSize;
-        frame.isJpeg = isJpeg;
+        WebcamFrame frame(lpVHdr->lpData, actualSize, 0, 0, 3, isJpeg);
 
         if (g_frameQueue) {
           g_frameQueue->tryPush(std::move(frame));

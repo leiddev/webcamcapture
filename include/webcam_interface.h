@@ -3,6 +3,7 @@
 
 #include <string>
 #include <cstdint>
+#include <cstring>
 #include <memory>
 
 struct WebcamFrame {
@@ -13,9 +14,75 @@ struct WebcamFrame {
     size_t size;
     bool isJpeg;
 
-    WebcamFrame() : data(nullptr), width(0), height(0), channels(3), size(0), isJpeg(false) {}
-    WebcamFrame(uint8_t* img_data, int w, int h, int ch)
-        : data(img_data), width(w), height(h), channels(ch), size(static_cast<size_t>(w) * h * ch), isJpeg(false) {}
+    WebcamFrame() : data(nullptr), width(0), height(0), channels(0), size(0), isJpeg(false) {}
+
+    WebcamFrame(void* new_data, size_t size, int width, int height, int channels, bool isJpeg)
+        : data(nullptr), size(size), width(width), height(height), channels(channels), isJpeg(isJpeg) {
+        data = new uint8_t[size];
+        if (data) {
+            memcpy(data, new_data, size);
+        }
+    }
+
+    // Copy constructor - deep copy
+    WebcamFrame(const WebcamFrame& other)
+        : data(nullptr), size(0), width(other.width), height(other.height), channels(other.channels), isJpeg(other.isJpeg) {
+        if (other.size > 0 && other.data != nullptr) {
+            data = new uint8_t[other.size];
+            memcpy(data, other.data, other.size);
+            size = other.size;
+        }
+    }
+
+    // Move constructor
+    WebcamFrame(WebcamFrame&& other) noexcept
+        : data(other.data), size(other.size), width(other.width), height(other.height), channels(other.channels), isJpeg(other.isJpeg){
+        other.data = nullptr;
+        other.size = 0;
+    }
+
+    // Copy assignment operator
+    WebcamFrame& operator=(const WebcamFrame& other) {
+        if (this != &other) {
+            delete[] data;
+            data = nullptr;
+            size = 0;
+            width = other.width;
+            height = other.height;
+            channels = other.channels;
+            isJpeg = other.isJpeg;
+            if (other.size > 0 && other.data != nullptr) {
+                data = new uint8_t[other.size];
+                memcpy(data, other.data, other.size);
+                size = other.size;
+            }
+        }
+        return *this;
+    }
+
+    // Move assignment operator
+    WebcamFrame& operator=(WebcamFrame&& other) noexcept {
+        if (this != &other) {
+            delete[] data;
+            data = other.data;
+            size = other.size;
+            width = other.width;
+            height = other.height;
+            channels = other.channels;
+            isJpeg = other.isJpeg;
+            other.data = nullptr;
+            other.size = 0;
+        }
+        return *this;
+    }
+
+    // Destructor - frees memory
+    ~WebcamFrame() {
+        if (data) {
+            delete[] data;
+            data = nullptr;
+        }
+    }
 
     bool empty() const { return data == nullptr || width == 0 || height == 0; }
     void release() { if (data) { delete[] data; data = nullptr; } width = height = 0; size = 0; isJpeg = false; }

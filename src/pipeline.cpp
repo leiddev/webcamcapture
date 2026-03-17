@@ -193,8 +193,6 @@ void VideoPipeline::convertLoop() {
             success = converter_->convertRgbToI420(frame.data, yuvData.data());
         }
 
-        frame.release();
-
         if (!success) {
             continue;
         }
