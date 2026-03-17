@@ -21,8 +21,8 @@ public:
         
         EncodedFrame() : data(nullptr), size(0), keyframe(false), pts(0), dts(0) {}
 
-        EncodedFrame(uint8_t* new_data, size_t size, bool keyframe, int64_t pts, int64_t dts)
-            : size(size), keyframe(keyframe), pts(pts), dts(dts) {
+        EncodedFrame(void* new_data, size_t size, bool keyframe, int64_t pts, int64_t dts)
+            : data(nullptr), size(size), keyframe(keyframe), pts(pts), dts(dts) {
             data = new uint8_t[size];
             if (data) {
                 memcpy(data, new_data, size);
