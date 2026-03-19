@@ -1,5 +1,8 @@
 #ifdef _WIN32
 
+// Windows DirectShow capture backend implementation
+// Replaces deprecated Sample Grabber with custom FrameSinkFilter COM objects
+
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <dshow.h>
@@ -13,13 +16,18 @@
 #include "webcam_interface.h"
 #include "directshow_capture.h"
 
+// Media subtype GUIDs for common webcam formats
+// YUY2: Uncompressed YUV 4:2:2 format (16-bit per pixel)
 DEFINE_GUID(MEDIASUBTYPE_YUY2, 0x32595559, 0x0000, 0x0010, 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71);
+// MJPG: Motion-JPEG compressed format (preferred for USB cameras)
 DEFINE_GUID(MEDIASUBTYPE_MJPG, 0x47504a4d, 0x0000, 0x0010, 0x80, 0x00, 0x00, 0xaa, 0x00, 0x38, 0x9b, 0x71);
 
+// Global state for frame delivery
 static std::mutex g_frameMutex;
 static std::atomic<bool> g_captureRunning{false};
 static FrameQueue<WebcamFrame>* g_frameQueue = nullptr;
 
+// Convert PixelFormat enum to DirectShow media subtype GUID
 static GUID PixelFormatToSubtype(PixelFormat fmt) {
     switch (fmt) {
         case PixelFormat::MJPG: return MEDIASUBTYPE_MJPG;
@@ -28,12 +36,14 @@ static GUID PixelFormatToSubtype(PixelFormat fmt) {
     }
 }
 
+// Convert DirectShow media subtype GUID to PixelFormat enum
 static PixelFormat SubtypeToPixelFormat(const GUID& subtype) {
     if (subtype == MEDIASUBTYPE_MJPG) return PixelFormat::MJPG;
     if (subtype == MEDIASUBTYPE_YUY2) return PixelFormat::YUYV;
     return PixelFormat::UNKNOWN;
 }
 
+// Convert PixelFormat enum to human-readable string
 static const char* PixelFormatToString(PixelFormat fmt) {
     switch (fmt) {
         case PixelFormat::MJPG: return "MJPG";
@@ -42,6 +52,7 @@ static const char* PixelFormatToString(PixelFormat fmt) {
     }
 }
 
+// Free allocated format block in AM_MEDIA_TYPE structure
 static void FreeMediaType(AM_MEDIA_TYPE* pmt) {
     if (pmt->pbFormat) {
         CoTaskMemFree(pmt->pbFormat);
@@ -54,6 +65,8 @@ static void FreeMediaType(AM_MEDIA_TYPE* pmt) {
 class FrameSinkFilter;
 class FrameSinkInputPin;
 
+// FrameSinkInputPin: Input pin for FrameSinkFilter
+// Receives video frames from upstream filter via IMemInputPin interface
 class FrameSinkInputPin : public IPin, public IMemInputPin {
 public:
     explicit FrameSinkInputPin(FrameSinkFilter* owner);
@@ -99,6 +112,8 @@ private:
     AM_MEDIA_TYPE m_mt;
 };
 
+// CEnumPins: Enumerator for FrameSinkFilter pins
+// Implements IEnumPins to provide iteration over filter's pins
 class CEnumPins : public IEnumPins {
 public:
     explicit CEnumPins(FrameSinkFilter* f);
@@ -119,6 +134,8 @@ private:
     LONG m_ref;
 };
 
+// FrameSinkFilter: Custom DirectShow filter for receiving video frames
+// Contains single input pin and pushes frames to FrameQueue
 class FrameSinkFilter : public IBaseFilter {
 public:
     FrameSinkFilter();
@@ -153,11 +170,14 @@ private:
 // ---------------------------------------------------------------------------
 // FrameSinkInputPin implementation
 // ---------------------------------------------------------------------------
+
+// Constructor: Initialize input pin with owner filter reference
 FrameSinkInputPin::FrameSinkInputPin(FrameSinkFilter* owner)
     : m_owner(owner), m_ref(1), m_connected(nullptr), m_allocator(nullptr) {
     ZeroMemory(&m_mt, sizeof(m_mt));
 }
 
+// Destructor: Release resources
 FrameSinkInputPin::~FrameSinkInputPin() {
     Disconnect();
     FreeMediaType(&m_mt);
@@ -167,6 +187,7 @@ FrameSinkInputPin::~FrameSinkInputPin() {
     }
 }
 
+// QueryInterface: Provide IUnknown, IPin and IMemInputPin interfaces
 STDMETHODIMP FrameSinkInputPin::QueryInterface(REFIID riid, void** ppv) {
     if (!ppv) return E_POINTER;
     if (riid == IID_IUnknown || riid == IID_IPin)
@@ -181,10 +202,12 @@ STDMETHODIMP FrameSinkInputPin::QueryInterface(REFIID riid, void** ppv) {
     return S_OK;
 }
 
+// AddRef: Increment reference count
 STDMETHODIMP_(ULONG) FrameSinkInputPin::AddRef() {
     return (ULONG)InterlockedIncrement(&m_ref);
 }
 
+// Release: Decrement reference count, delete if zero
 STDMETHODIMP_(ULONG) FrameSinkInputPin::Release() {
     ULONG c = (ULONG)InterlockedDecrement(&m_ref);
     if (c == 0) {
@@ -194,10 +217,13 @@ STDMETHODIMP_(ULONG) FrameSinkInputPin::Release() {
     return c;
 }
 
+// Connect: Reject incoming connections (this pin is not connectable)
 STDMETHODIMP FrameSinkInputPin::Connect(IPin*, const AM_MEDIA_TYPE*) {
     return E_UNEXPECTED;
 }
 
+// ReceiveConnection: Accept connection from upstream filter
+// Validates media type (must be MEDIATYPE_Video) and stores connection info
 STDMETHODIMP FrameSinkInputPin::ReceiveConnection(IPin* pConnector, const AM_MEDIA_TYPE* pmt) {
     if (m_connected)
         return VFW_E_ALREADY_CONNECTED;
@@ -215,6 +241,7 @@ STDMETHODIMP FrameSinkInputPin::ReceiveConnection(IPin* pConnector, const AM_MED
     return S_OK;
 }
 
+// Disconnect: Release connection to upstream pin
 STDMETHODIMP FrameSinkInputPin::Disconnect() {
     if (!m_connected)
         return S_FALSE;
@@ -224,6 +251,7 @@ STDMETHODIMP FrameSinkInputPin::Disconnect() {
     return S_OK;
 }
 
+// ConnectedTo: Get the pin this pin is connected to
 STDMETHODIMP FrameSinkInputPin::ConnectedTo(IPin** ppPin) {
     if (!ppPin) return E_POINTER;
     if (!m_connected) {
@@ -235,6 +263,7 @@ STDMETHODIMP FrameSinkInputPin::ConnectedTo(IPin** ppPin) {
     return S_OK;
 }
 
+// ConnectionMediaType: Get media type of current connection
 STDMETHODIMP FrameSinkInputPin::ConnectionMediaType(AM_MEDIA_TYPE* pmt) {
     if (!m_connected) return VFW_E_NOT_CONNECTED;
     *pmt = m_mt;
@@ -246,6 +275,7 @@ STDMETHODIMP FrameSinkInputPin::ConnectionMediaType(AM_MEDIA_TYPE* pmt) {
     return S_OK;
 }
 
+// QueryPinInfo: Return pin information (filter reference, direction, name)
 STDMETHODIMP FrameSinkInputPin::QueryPinInfo(PIN_INFO* pInfo) {
     if (!pInfo) return E_POINTER;
     pInfo->pFilter = nullptr;
@@ -255,12 +285,14 @@ STDMETHODIMP FrameSinkInputPin::QueryPinInfo(PIN_INFO* pInfo) {
     return S_OK;
 }
 
+// QueryDirection: Return pin direction (always input)
 STDMETHODIMP FrameSinkInputPin::QueryDirection(PIN_DIRECTION* pPinDir) {
     if (!pPinDir) return E_POINTER;
     *pPinDir = PINDIR_INPUT;
     return S_OK;
 }
 
+// QueryId: Return pin identifier
 STDMETHODIMP FrameSinkInputPin::QueryId(LPWSTR* Id) {
     if (!Id) return E_POINTER;
     *Id = (LPWSTR)CoTaskMemAlloc(16);
@@ -269,26 +301,37 @@ STDMETHODIMP FrameSinkInputPin::QueryId(LPWSTR* Id) {
     return S_OK;
 }
 
+// QueryAccept: Check if media type is acceptable (must be video)
 STDMETHODIMP FrameSinkInputPin::QueryAccept(const AM_MEDIA_TYPE* pmt) {
     if (!pmt || pmt->majortype != MEDIATYPE_Video)
         return S_FALSE;
     return S_OK;
 }
 
+// EnumMediaTypes: Not implemented (pin accepts any video format)
 STDMETHODIMP FrameSinkInputPin::EnumMediaTypes(IEnumMediaTypes** ppEnum) {
     *ppEnum = nullptr;
     return E_NOTIMPL;
 }
 
+// QueryInternalConnections: Not implemented
 STDMETHODIMP FrameSinkInputPin::QueryInternalConnections(IPin** apPin, ULONG* nPin) {
     return E_NOTIMPL;
 }
 
+// EndOfStream: Handle end of stream notification
 STDMETHODIMP FrameSinkInputPin::EndOfStream() { return S_OK; }
+
+// BeginFlush: Begin flush operation
 STDMETHODIMP FrameSinkInputPin::BeginFlush() { return S_OK; }
+
+// EndFlush: End flush operation
 STDMETHODIMP FrameSinkInputPin::EndFlush() { return S_OK; }
+
+// NewSegment: Handle new segment notification
 STDMETHODIMP FrameSinkInputPin::NewSegment(REFERENCE_TIME, REFERENCE_TIME, double) { return S_OK; }
 
+// GetAllocator: Provide memory allocator for upstream filter
 STDMETHODIMP FrameSinkInputPin::GetAllocator(IMemAllocator** ppAllocator) {
     if (!ppAllocator) return E_POINTER;
     if (!m_allocator) {
@@ -302,6 +345,7 @@ STDMETHODIMP FrameSinkInputPin::GetAllocator(IMemAllocator** ppAllocator) {
     return S_OK;
 }
 
+// NotifyAllocator: Receive allocator from upstream filter
 STDMETHODIMP FrameSinkInputPin::NotifyAllocator(IMemAllocator* pAllocator, BOOL) {
     if (m_allocator) {
         m_allocator->Release();
@@ -313,10 +357,13 @@ STDMETHODIMP FrameSinkInputPin::NotifyAllocator(IMemAllocator* pAllocator, BOOL)
     return S_OK;
 }
 
+// GetAllocatorRequirements: Not implemented
 STDMETHODIMP FrameSinkInputPin::GetAllocatorRequirements(ALLOCATOR_PROPERTIES* pProps) {
     return E_NOTIMPL;
 }
 
+// Receive: Process incoming video frame from upstream filter
+// Extracts frame data and pushes to global frame queue
 STDMETHODIMP FrameSinkInputPin::Receive(IMediaSample* pSample) {
     if (!pSample || !g_captureRunning.load())
         return S_OK;
@@ -327,6 +374,7 @@ STDMETHODIMP FrameSinkInputPin::Receive(IMediaSample* pSample) {
     long len = pSample->GetActualDataLength();
     if (len <= 0)
         return S_OK;
+    // Detect JPEG format via subtype or JPEG magic bytes
     bool isJpeg = (m_mt.subtype == MEDIASUBTYPE_MJPG) ||
                   (len > 2 && pData[0] == 0xFF && pData[1] == 0xD8);
     std::lock_guard<std::mutex> lock(g_frameMutex);
@@ -336,6 +384,7 @@ STDMETHODIMP FrameSinkInputPin::Receive(IMediaSample* pSample) {
     return S_OK;
 }
 
+// ReceiveMultiple: Process multiple frames in single call
 STDMETHODIMP FrameSinkInputPin::ReceiveMultiple(IMediaSample** pSamples, long nSamples, long* nProcessed) {
     if (nProcessed)
         *nProcessed = 0;
@@ -347,16 +396,22 @@ STDMETHODIMP FrameSinkInputPin::ReceiveMultiple(IMediaSample** pSamples, long nS
     return S_OK;
 }
 
+// ReceiveCanBlock: Indicate that Receive() will not block
 STDMETHODIMP FrameSinkInputPin::ReceiveCanBlock() { return S_FALSE; }
 
 // ---------------------------------------------------------------------------
 // CEnumPins implementation
 // ---------------------------------------------------------------------------
+
+// Constructor: Initialize enumerator at position 0
 CEnumPins::CEnumPins(FrameSinkFilter* f) : m_filter(f), m_pos(0), m_ref(1) {
     m_filter->AddRef();
 }
+
+// Destructor: Release filter reference
 CEnumPins::~CEnumPins() { m_filter->Release(); }
 
+// QueryInterface: Provide IUnknown and IEnumPins interfaces
 STDMETHODIMP CEnumPins::QueryInterface(REFIID riid, void** ppv) {
     if (!ppv) return E_POINTER;
     if (riid == IID_IUnknown || riid == IID_IEnumPins) {
@@ -367,13 +422,17 @@ STDMETHODIMP CEnumPins::QueryInterface(REFIID riid, void** ppv) {
     *ppv = nullptr;
     return E_NOINTERFACE;
 }
+// AddRef: Increment reference count
 STDMETHODIMP_(ULONG) CEnumPins::AddRef() { return (ULONG)InterlockedIncrement(&m_ref); }
+
+// Release: Decrement reference count, delete if zero
 STDMETHODIMP_(ULONG) CEnumPins::Release() {
     ULONG c = (ULONG)InterlockedDecrement(&m_ref);
     if (c == 0) { delete this; return 0; }
     return c;
 }
 
+// Next: Get next pin(s) in enumeration
 STDMETHODIMP CEnumPins::Next(ULONG cPins, IPin** ppPins, ULONG* pcFetched) {
     ULONG fetched = 0;
     if (!ppPins && cPins > 0) return E_POINTER;
@@ -389,8 +448,13 @@ STDMETHODIMP CEnumPins::Next(ULONG cPins, IPin** ppPins, ULONG* pcFetched) {
     return fetched == cPins ? S_OK : S_FALSE;
 }
 
+// Skip: Skip remaining pins (not supported)
 STDMETHODIMP CEnumPins::Skip(ULONG) { return S_FALSE; }
+
+// Reset: Reset enumeration to beginning
 STDMETHODIMP CEnumPins::Reset() { m_pos = 0; return S_OK; }
+
+// Clone: Create copy of this enumerator
 STDMETHODIMP CEnumPins::Clone(IEnumPins** ppEnum) {
     if (!ppEnum) return E_POINTER;
     *ppEnum = new CEnumPins(m_filter);
@@ -400,10 +464,13 @@ STDMETHODIMP CEnumPins::Clone(IEnumPins** ppEnum) {
 // ---------------------------------------------------------------------------
 // FrameSinkFilter implementation
 // ---------------------------------------------------------------------------
+
+// Constructor: Initialize filter with single input pin
 FrameSinkFilter::FrameSinkFilter() : m_ref(1), m_state(State_Stopped), m_graph(nullptr) {
     m_pin = new FrameSinkInputPin(this);
 }
 
+// Destructor: Release input pin
 FrameSinkFilter::~FrameSinkFilter() {
     if (m_pin) {
         m_pin->Release();
@@ -411,6 +478,7 @@ FrameSinkFilter::~FrameSinkFilter() {
     }
 }
 
+// QueryInterface: Provide IUnknown and IBaseFilter interfaces
 STDMETHODIMP FrameSinkFilter::QueryInterface(REFIID riid, void** ppv) {
     if (!ppv) return E_POINTER;
     if (riid == IID_IUnknown || riid == IID_IBaseFilter) {
@@ -422,13 +490,17 @@ STDMETHODIMP FrameSinkFilter::QueryInterface(REFIID riid, void** ppv) {
     return E_NOINTERFACE;
 }
 
+// AddRef: Increment reference count
 STDMETHODIMP_(ULONG) FrameSinkFilter::AddRef() { return (ULONG)InterlockedIncrement(&m_ref); }
+
+// Release: Decrement reference count, delete if zero
 STDMETHODIMP_(ULONG) FrameSinkFilter::Release() {
     ULONG c = (ULONG)InterlockedDecrement(&m_ref);
     if (c == 0) { delete this; return 0; }
     return c;
 }
 
+// GetClassID: Return filter's class identifier
 STDMETHODIMP FrameSinkFilter::GetClassID(CLSID* clsid) {
     if (!clsid) return E_POINTER;
     static const GUID CLSID_FrameSink = {0x7a3f8c91, 0x4e2b, 0x4d5a, {0x9c, 0x1e, 0x88, 0x77, 0x66, 0x55, 0x44, 0x33}};
@@ -436,10 +508,12 @@ STDMETHODIMP FrameSinkFilter::GetClassID(CLSID* clsid) {
     return S_OK;
 }
 
+// State transitions
 STDMETHODIMP FrameSinkFilter::Stop() { m_state = State_Stopped; return S_OK; }
 STDMETHODIMP FrameSinkFilter::Pause() { m_state = State_Paused; return S_OK; }
 STDMETHODIMP FrameSinkFilter::Run(REFERENCE_TIME) { m_state = State_Running; return S_OK; }
 
+// GetState: Return current filter state
 STDMETHODIMP FrameSinkFilter::GetState(DWORD dwMsTimeout, FILTER_STATE* State) {
     (void)dwMsTimeout;
     if (!State) return E_POINTER;
@@ -447,19 +521,24 @@ STDMETHODIMP FrameSinkFilter::GetState(DWORD dwMsTimeout, FILTER_STATE* State) {
     return S_OK;
 }
 
+// SetSyncSource: Set reference clock (not used)
 STDMETHODIMP FrameSinkFilter::SetSyncSource(IReferenceClock*) { return S_OK; }
+
+// GetSyncSource: Get reference clock (always returns null)
 STDMETHODIMP FrameSinkFilter::GetSyncSource(IReferenceClock** pClock) {
     if (!pClock) return E_POINTER;
     *pClock = nullptr;
     return S_OK;
 }
 
+// EnumPins: Create pin enumerator
 STDMETHODIMP FrameSinkFilter::EnumPins(IEnumPins** ppEnum) {
     if (!ppEnum) return E_POINTER;
     *ppEnum = new CEnumPins(this);
     return *ppEnum ? S_OK : E_OUTOFMEMORY;
 }
 
+// FindPin: Locate pin by identifier ("In" or "Input")
 STDMETHODIMP FrameSinkFilter::FindPin(LPCWSTR Id, IPin** ppPin) {
     if (!ppPin || !Id) return E_POINTER;
     if (wcscmp(Id, L"In") == 0 || wcscmp(Id, L"Input") == 0) {
@@ -471,6 +550,7 @@ STDMETHODIMP FrameSinkFilter::FindPin(LPCWSTR Id, IPin** ppPin) {
     return VFW_E_NOT_FOUND;
 }
 
+// QueryFilterInfo: Return filter information (name, graph reference)
 STDMETHODIMP FrameSinkFilter::QueryFilterInfo(FILTER_INFO* pInfo) {
     if (!pInfo) return E_POINTER;
     pInfo->achName[0] = 0;
@@ -479,18 +559,24 @@ STDMETHODIMP FrameSinkFilter::QueryFilterInfo(FILTER_INFO* pInfo) {
     return S_OK;
 }
 
+// JoinFilterGraph: Called when filter is added/removed from graph
 STDMETHODIMP FrameSinkFilter::JoinFilterGraph(IFilterGraph* pGraph, LPCWSTR) {
     m_graph = pGraph;
     return S_OK;
 }
 
+// QueryVendorInfo: Not implemented
 STDMETHODIMP FrameSinkFilter::QueryVendorInfo(LPWSTR* pVendorInfo) {
     if (pVendorInfo) *pVendorInfo = nullptr;
     return E_NOTIMPL;
 }
 
 // ---------------------------------------------------------------------------
+// Helper functions
+// ---------------------------------------------------------------------------
 
+// TrySetCaptureFormat: Attempt to configure capture format on camera filter
+// Enumerates stream capabilities and sets matching resolution and pixel format
 static bool TrySetCaptureFormat(IBaseFilter* cap, int w, int h, const GUID& subtype) {
     IEnumPins* pen = nullptr;
     if (FAILED(cap->EnumPins(&pen)) || !pen)
@@ -540,6 +626,11 @@ static bool TrySetCaptureFormat(IBaseFilter* cap, int w, int h, const GUID& subt
     return false;
 }
 
+// ---------------------------------------------------------------------------
+// DirectShowCapture implementation
+// ---------------------------------------------------------------------------
+
+// Constructor: Initialize COM, create frame queue and open capture device
 DirectShowCapture::DirectShowCapture(const WebcamConfig& config)
     : WebcamCaptureImpl(config), pGraph(nullptr), pControl(nullptr), pEvent(nullptr), pSinkFilter(nullptr),
       isConnected(false) {
@@ -550,11 +641,13 @@ DirectShowCapture::DirectShowCapture(const WebcamConfig& config)
     open();
 }
 
+// Destructor: Release resources and uninitialize COM
 DirectShowCapture::~DirectShowCapture() {
     release();
     CoUninitialize();
 }
 
+// cleanup: Release all DirectShow COM objects
 void DirectShowCapture::cleanup() {
     g_captureRunning = false;
     g_frameQueue = nullptr;
@@ -583,7 +676,11 @@ void DirectShowCapture::cleanup() {
     isConnected = false;
 }
 
+// initCapture: Build DirectShow filter graph for camera capture
+// Steps: create graph -> enumerate devices -> add capture filter -> add frame sink
+//        -> connect pins -> get media control interface
 bool DirectShowCapture::initCapture() {
+    // Create DirectShow Filter Graph
     HRESULT hr = CoCreateInstance(CLSID_FilterGraph, nullptr, CLSCTX_INPROC_SERVER, IID_IGraphBuilder,
                                 (void**)&pGraph);
     if (FAILED(hr) || !pGraph) {
@@ -591,6 +688,7 @@ bool DirectShowCapture::initCapture() {
         return false;
     }
 
+    // Enumerate video capture devices
     IEnumMoniker* pEnum = nullptr;
     hr = EnumerateDevices(CLSID_VideoInputDeviceCategory, &pEnum);
     if (FAILED(hr) || !pEnum) {
@@ -599,6 +697,7 @@ bool DirectShowCapture::initCapture() {
         return false;
     }
 
+    // Bind to selected device by index
     IMoniker* pMoniker = nullptr;
     int idx = 0;
     IBaseFilter* pCap = nullptr;
@@ -610,6 +709,7 @@ bool DirectShowCapture::initCapture() {
                 pMoniker->Release();
                 break;
             }
+            // Read device friendly name from property bag
             IPropertyBag* bag = nullptr;
             if (SUCCEEDED(pMoniker->BindToStorage(nullptr, nullptr, IID_IPropertyBag, (void**)&bag)) && bag) {
                 VARIANT v;
@@ -636,6 +736,7 @@ bool DirectShowCapture::initCapture() {
         return false;
     }
 
+    // Add capture filter to graph
     hr = pGraph->AddFilter(pCap, L"Video Capture");
     if (FAILED(hr)) {
         pCap->Release();
@@ -644,9 +745,11 @@ bool DirectShowCapture::initCapture() {
         return false;
     }
 
+    // Configure desired capture format (resolution and pixel format)
     GUID wantSub = PixelFormatToSubtype(pixelFormat);
     TrySetCaptureFormat(pCap, width, height, wantSub);
 
+    // Create and add frame sink filter to graph
     FrameSinkFilter* sink = new FrameSinkFilter();
     hr = sink->QueryInterface(IID_IBaseFilter, (void**)&pSinkFilter);
     sink->Release();
@@ -665,6 +768,7 @@ bool DirectShowCapture::initCapture() {
         return false;
     }
 
+    // Try ICaptureGraphBuilder2 first (preferred method)
     ICaptureGraphBuilder2* pBuild = nullptr;
     hr = CoCreateInstance(CLSID_CaptureGraphBuilder2, nullptr, CLSCTX_INPROC_SERVER, IID_ICaptureGraphBuilder2,
                           (void**)&pBuild);
@@ -674,6 +778,7 @@ bool DirectShowCapture::initCapture() {
         pBuild->Release();
     }
 
+    // Fallback: manual pin connection if RenderStream fails
     if (FAILED(hr)) {
         IPin* capOut = nullptr;
         IEnumPins* ep = nullptr;
@@ -715,6 +820,7 @@ bool DirectShowCapture::initCapture() {
 
     pCap->Release();
 
+    // Check if graph was successfully built
     if (FAILED(hr)) {
         std::cerr << "DirectShow: Failed to build capture graph (hr=0x" << std::hex << (unsigned)hr << std::dec
                   << ")" << std::endl;
@@ -722,6 +828,7 @@ bool DirectShowCapture::initCapture() {
         return false;
     }
 
+    // Get media control and event interfaces
     pGraph->QueryInterface(IID_IMediaControl, (void**)&pControl);
     pGraph->QueryInterface(IID_IMediaEvent, (void**)&pEvent);
     g_frameQueue = frameQueue_.get();
@@ -731,16 +838,19 @@ bool DirectShowCapture::initCapture() {
     return true;
 }
 
+// open: Reinitialize capture device with current settings
 bool DirectShowCapture::open() {
     release();
     return initCapture();
 }
 
+// release: Stop capture and release all resources
 void DirectShowCapture::release() {
     stopCapture();
     cleanup();
 }
 
+// startCapture: Start the filter graph (begin continuous frame capture)
 bool DirectShowCapture::startCapture() {
     if (!isConnected || !pControl)
         return false;
@@ -756,6 +866,7 @@ bool DirectShowCapture::startCapture() {
     return false;
 }
 
+// stopCapture: Stop the filter graph (halt frame capture)
 void DirectShowCapture::stopCapture() {
     if (pControl && g_captureRunning) {
         pControl->Stop();
@@ -764,6 +875,7 @@ void DirectShowCapture::stopCapture() {
     }
 }
 
+// grab: Ensure capture is running (used in open-read-retrieve pattern)
 bool DirectShowCapture::grab() {
     if (!isConnected || !pControl)
         return false;
@@ -772,6 +884,7 @@ bool DirectShowCapture::grab() {
     return true;
 }
 
+// retrieve: Pop the next available frame from queue
 bool DirectShowCapture::retrieve(WebcamFrame& frame) {
     if (!frameQueue_ || frameQueue_->isEmpty())
         return false;
@@ -783,11 +896,13 @@ bool DirectShowCapture::retrieve(WebcamFrame& frame) {
     return false;
 }
 
+// setFormat: Update pixel format (applied on next open)
 bool DirectShowCapture::setFormat(PixelFormat format) {
     pixelFormat = format;
     return true;
 }
 
+// getSupportedFormats: Enumerate supported pixel formats for specified device
 std::vector<PixelFormat> DirectShowCapture::getSupportedFormats(int deviceIndex) {
     std::vector<PixelFormat> formats;
     ICreateDevEnum* pDevEnum = nullptr;
@@ -860,6 +975,7 @@ std::vector<PixelFormat> DirectShowCapture::getSupportedFormats(int deviceIndex)
     return formats;
 }
 
+// read: Blocking read of single frame (with timeout)
 bool DirectShowCapture::read(WebcamFrame& frame) {
     if (!isConnected)
         return false;
@@ -873,6 +989,7 @@ bool DirectShowCapture::read(WebcamFrame& frame) {
     return false;
 }
 
+// get: Get capture property value (width, height, fps, format)
 double DirectShowCapture::get(int propId) const {
     switch (propId) {
         case CAP_PROP_FRAME_WIDTH: return (double)width;
@@ -883,6 +1000,7 @@ double DirectShowCapture::get(int propId) const {
     }
 }
 
+// set: Set capture property value (width, height, format)
 bool DirectShowCapture::set(int propId, double value) {
     switch (propId) {
         case CAP_PROP_FRAME_WIDTH: width = (int)value; return true;
@@ -892,6 +1010,7 @@ bool DirectShowCapture::set(int propId, double value) {
     }
 }
 
+// printInfo: Print camera information to stdout
 void DirectShowCapture::printInfo() const {
     std::cout << "DirectShow Camera Info:" << std::endl;
     std::cout << "  Device: " << deviceName << std::endl;
@@ -905,6 +1024,7 @@ void DirectShowCapture::printInfo() const {
     }
 }
 
+// getDeviceCount: Get total number of available video capture devices
 int DirectShowCapture::getDeviceCount() {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     
@@ -934,6 +1054,7 @@ int DirectShowCapture::getDeviceCount() {
     return c;
 }
 
+// getDeviceInfo: Get device name and path by index
 bool DirectShowCapture::getDeviceInfo(int index, std::string& name, std::string& path) {
     CoInitializeEx(nullptr, COINIT_MULTITHREADED);
 
@@ -982,6 +1103,8 @@ bool DirectShowCapture::getDeviceInfo(int index, std::string& name, std::string&
     return false;
 }
 
+// EnumerateDevices: Create device enumerator for specified category
+// category: CLSID_VideoInputDeviceCategory for cameras, etc.
 HRESULT DirectShowCapture::EnumerateDevices(REFGUID category, IEnumMoniker** ppEnum) {
     ICreateDevEnum* de = nullptr;
     HRESULT hr = CoCreateInstance(CLSID_SystemDeviceEnum, nullptr, CLSCTX_INPROC_SERVER, IID_ICreateDevEnum,
