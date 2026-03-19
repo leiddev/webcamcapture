@@ -10,8 +10,8 @@ class WebcamCaptureImpl;
 class WebcamFactory {
 public:
     static std::unique_ptr<WebcamCaptureImpl> create(const WebcamConfig& config);
-    static int getDeviceCount();
-    static bool getDeviceInfo(int index, std::string& name, std::string& path);
+    static int getDeviceCount(CaptureBackend backend);
+    static bool getDeviceInfo(CaptureBackend backend, int index, std::string& name, std::string& path);
 };
 
 #endif // WEBCAM_FACTORY_H

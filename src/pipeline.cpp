@@ -34,7 +34,7 @@ bool VideoPipeline::start(const Config& config) {
     h264Queue_.setBlocking(false);
     mp4Queue_.setBlocking(false);
     
-    webcam_ = std::make_unique<WebcamCapture>(WebcamConfig{config.deviceIndex, config.width, config.height, config.pixelFormat, config.fps});
+    webcam_ = std::make_unique<WebcamCapture>(WebcamConfig{ config.backend, config.deviceIndex, config.width, config.height, config.pixelFormat, config.fps });
     if (!webcam_->isOpened()) {
         std::cerr << "Failed to open camera" << std::endl;
         return false;

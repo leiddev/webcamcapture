@@ -104,9 +104,12 @@ bool checkKey(char key) {
 void printUsage(const char* programName) {
     std::cout << "Usage: " << programName << " [options]" << std::endl;
     std::cout << "Options:" << std::endl;
+#ifdef _WIN32
+    std::cout << "  --vfw              Use VFW capture backend (default: DirectShow)" << std::endl;
+#endif
     std::cout << "  --device <index>   Camera device index (default: 0)" << std::endl;
-    std::cout << "  --jpeg              Start in JPEG capture mode (default: RTSP)" << std::endl;
-    std::cout << "  --rtsp              Start RTSP streaming server (default)" << std::endl;
+    std::cout << "  --jpeg             Start in JPEG capture mode (default: RTSP)" << std::endl;
+    std::cout << "  --rtsp             Start RTSP streaming server (default)" << std::endl;
     std::cout << "  --port <port>      RTSP server port (default: 8554)" << std::endl;
     std::cout << "  --width <width>    Video width (default: 1280)" << std::endl;
     std::cout << "  --height <height>  Video height (default: 720)" << std::endl;
@@ -125,15 +128,18 @@ bool runJpegMode(const WebcamConfig& config) {
     std::cout << "=== Webcam Capture Program (JPEG Mode) ===" << std::endl;
 
 #ifdef _WIN32
-    std::cout << "Platform: Windows (VFW)" << std::endl;
+    if (config.backend == CaptureBackend::DIRECTSHOW)
+        std::cout << "Platform: Windows (DirectShow)" << std::endl;
+    else
+        std::cout << "Platform: Windows (VFW)" << std::endl;
 #else
     std::cout << "Platform: Linux (V4L2)" << std::endl;
 #endif
 
-    std::cout << "Available devices: " << WebcamCapture::getDeviceCount() << std::endl;
+    std::cout << "Available devices: " << WebcamCapture::getDeviceCount(config.backend) << std::endl;
 
     std::string deviceName, devicePath;
-    if (WebcamCapture::getDeviceInfo(config.deviceIndex, deviceName, devicePath)) {
+    if (WebcamCapture::getDeviceInfo(config.backend, config.deviceIndex, deviceName, devicePath)) {
         std::cout << "Using device: " << deviceName << std::endl;
     }
 
@@ -186,6 +192,16 @@ bool runJpegMode(const WebcamConfig& config) {
 
 bool runRtspMode(const VideoPipeline::Config& config) {
     std::cout << "=== Webcam Capture Program (RTSP Mode) ===" << std::endl;
+
+#ifdef _WIN32
+    if (config.backend == CaptureBackend::DIRECTSHOW)
+      std::cout << "Platform: Windows (DirectShow)" << std::endl;
+    else
+      std::cout << "Platform: Windows (VFW)" << std::endl;
+#else
+    std::cout << "Platform: Linux (V4L2)" << std::endl;
+#endif
+
     std::cout << "Resolution: " << config.width << "x" << config.height << std::endl;
     std::cout << "FPS: " << config.fps << std::endl;
     std::cout << "Bitrate: " << config.bitrate << " bps" << std::endl;
@@ -260,6 +276,11 @@ int main(int argc, char* argv[]) {
     bool enableDetect = false;
     bool enableMp4Record = false;
     std::string mp4Filename = "output.mp4";
+#ifdef _WIN32
+    CaptureBackend backend = CaptureBackend::DIRECTSHOW;
+#else
+    CaptureBackend backend = CaptureBackend::AUTO;
+#endif
 
     for (int i = 1; i < argc; ++i) {
         std::string arg = argv[i];
@@ -293,11 +314,16 @@ int main(int argc, char* argv[]) {
             } else {
                 mp4Filename = "record_" + generateTimestamp() + ".mp4";
             }
+        } else if (arg == "--vfw") {
+#ifdef _WIN32
+            backend = CaptureBackend::VFW;
+#endif
         }
     }
 
     if (rtspMode) {
         VideoPipeline::Config config;
+        config.backend = backend;
         config.deviceIndex = deviceIndex;
         config.width = width;
         config.height = height;
@@ -312,6 +338,7 @@ int main(int argc, char* argv[]) {
         return runRtspMode(config) ? 0 : -1;
     } else {
         WebcamConfig config;
+        config.backend = backend;
         config.deviceIndex = deviceIndex;
         config.width = width;
         config.height = height;

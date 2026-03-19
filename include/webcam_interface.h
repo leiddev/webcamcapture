@@ -112,7 +112,14 @@ enum Property {
     CAP_PROP_EXPOSURE = 11
 };
 
+enum class CaptureBackend {
+    AUTO,
+    VFW,
+    DIRECTSHOW
+};
+
 struct WebcamConfig {
+    CaptureBackend backend = CaptureBackend::VFW;
     int deviceIndex = 0;
     int width = 640;
     int height = 480;
@@ -184,8 +191,8 @@ public:
 
     void printInfo() const;
 
-    static int getDeviceCount();
-    static bool getDeviceInfo(int index, std::string& name, std::string& path);
+    static int getDeviceCount(CaptureBackend backend);
+    static bool getDeviceInfo(CaptureBackend backend, int index, std::string& name, std::string& path);
 
 private:
     std::unique_ptr<WebcamCaptureImpl> impl;

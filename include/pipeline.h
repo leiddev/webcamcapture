@@ -20,6 +20,7 @@
 class VideoPipeline {
 public:
     struct Config {
+        CaptureBackend backend = CaptureBackend::VFW;
         int deviceIndex = 0;
         PixelFormat pixelFormat = PixelFormat::MJPG;
         int width = 1280;

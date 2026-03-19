@@ -19,12 +19,13 @@ if(WIN32)
     add_definitions(-DWIN32_LEAN_AND_MEAN)
     add_definitions(-DNOMINMAX)
 
-    add_library(webcam STATIC 
-        src/webcam_interface.cpp 
-        src/webcam_factory.cpp 
+    add_library(webcam STATIC
+        src/webcam_interface.cpp
+        src/webcam_factory.cpp
         src/vfw_capture.cpp
+        src/directshow_capture.cpp
     )
-    target_link_libraries(webcam vfw32.lib comctl32.lib)
+    target_link_libraries(webcam vfw32.lib comctl32.lib strmiids.lib uuid.lib)
 
 else()
     find_package(Threads REQUIRED)

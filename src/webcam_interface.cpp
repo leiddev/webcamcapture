@@ -82,10 +82,10 @@ void WebcamCapture::printInfo() const {
     if (impl) impl->printInfo();
 }
 
-int WebcamCapture::getDeviceCount() {
-    return WebcamFactory::getDeviceCount();
+int WebcamCapture::getDeviceCount(CaptureBackend backend) {
+    return WebcamFactory::getDeviceCount(backend);
 }
 
-bool WebcamCapture::getDeviceInfo(int index, std::string& name, std::string& path) {
-    return WebcamFactory::getDeviceInfo(index, name, path);
+bool WebcamCapture::getDeviceInfo(CaptureBackend backend, int index, std::string& name, std::string& path) {
+    return WebcamFactory::getDeviceInfo(backend, index, name, path);
 }
