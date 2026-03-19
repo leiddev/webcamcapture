@@ -48,6 +48,11 @@ cmake --build . --config Release
 ### Linux
 
 ```bash
+# Install dependencies
+sudo apt-get update
+sudo apt-get install libomp-dev    # Required for libfacedetection OpenMP support
+
+# Build
 mkdir build
 cd build
 cmake ..
