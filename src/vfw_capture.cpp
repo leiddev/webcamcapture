@@ -1,5 +1,8 @@
 #ifdef _WIN32
 
+// Windows VFW (Video for Windows) capture backend implementation
+// Legacy capture API using capCreateCaptureWindow and message-based callbacks
+
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <vfw.h>
@@ -16,12 +19,13 @@
 #pragma comment(lib, "comctl32.lib")
 #pragma comment(lib, "vfw32.lib")
 
+// Global state for frame delivery
 static std::mutex g_frameMutex;
 static std::atomic<bool> g_captureRunning{false};
 static HWND g_capWnd = nullptr;
 static FrameQueue<WebcamFrame>* g_frameQueue = nullptr;
 
-// Helper: Convert PixelFormat to VFW fourcc
+// Convert PixelFormat enum to VFW fourcc
 static DWORD pixelFormatToFourcc(PixelFormat fmt) {
     switch (fmt) {
         case PixelFormat::MJPG: return MAKEFOURCC('M', 'J', 'P', 'G');
@@ -34,7 +38,7 @@ static DWORD pixelFormatToFourcc(PixelFormat fmt) {
     }
 }
 
-// Helper: Convert VFW fourcc to PixelFormat
+// Convert VFW fourcc to PixelFormat enum
 static PixelFormat fourccToPixelFormat(DWORD fourcc) {
     if (fourcc == MAKEFOURCC('M', 'J', 'P', 'G')) return PixelFormat::MJPG;
     if (fourcc == MAKEFOURCC('Y', 'U', 'Y', 'V')) return PixelFormat::YUYV;
@@ -45,7 +49,7 @@ static PixelFormat fourccToPixelFormat(DWORD fourcc) {
     return PixelFormat::UNKNOWN;
 }
 
-// Helper: Convert PixelFormat to string
+// Convert PixelFormat enum to human-readable string
 static const char* pixelFormatToString(PixelFormat fmt) {
     switch (fmt) {
         case PixelFormat::MJPG: return "MJPG";
@@ -58,23 +62,28 @@ static const char* pixelFormatToString(PixelFormat fmt) {
     }
 }
 
+// Check if data buffer contains JPEG magic bytes (FF D8)
 static bool isJpegData(uint8_t* data, long size) {
     if (size < 2) return false;
     return data[0] == 0xFF && data[1] == 0xD8;
 }
 
+// ErrorCallbackProc: VFW error callback handler
 LRESULT CALLBACK ErrorCallbackProc(HWND hWnd, int nErrID, LPSTR lpErrorText) {
     if (!g_capWnd) return FALSE;
     std::cerr << "VFW: Error " << nErrID << ": " << lpErrorText << std::endl;
     return (LRESULT)TRUE;
 }
 
+// StatusCallbackProc: VFW status callback handler
 LRESULT CALLBACK StatusCallbackProc(HWND hWnd, int nID, LPSTR lpStatusText) {
     if (!g_capWnd) return FALSE;
     std::cout << "VFW: Status " << nID << ": " << lpStatusText << std::endl;
     return (LRESULT)TRUE;
 }
 
+// FrameCallbackProc: VFW frame callback handler
+// Receives video frames and pushes to global frame queue
 LRESULT CALLBACK FrameCallbackProc(HWND hWnd, LPVIDEOHDR lpVHdr) {
     if (lpVHdr && lpVHdr->lpData && lpVHdr->dwBytesUsed > 0) {
         std::lock_guard<std::mutex> lock(g_frameMutex);
@@ -92,6 +101,11 @@ LRESULT CALLBACK FrameCallbackProc(HWND hWnd, LPVIDEOHDR lpVHdr) {
     return TRUE;
 }
 
+// ---------------------------------------------------------------------------
+// VFWCapture implementation
+// ---------------------------------------------------------------------------
+
+// Constructor: Initialize capture window, frame queue, and open device
 VFWCapture::VFWCapture(const WebcamConfig& config)
     : WebcamCaptureImpl(config), hwnd(nullptr), isConnected(false) {
     frameQueue_ = std::make_unique<FrameQueue<WebcamFrame>>(10);
@@ -99,10 +113,12 @@ VFWCapture::VFWCapture(const WebcamConfig& config)
     open();
 }
 
+// Destructor: Release all resources
 VFWCapture::~VFWCapture() {
     release();
 }
 
+// cleanup: Stop capture, unregister callbacks, and destroy capture window
 void VFWCapture::cleanup() {
     g_captureRunning = false;
     g_frameQueue = nullptr;
@@ -118,6 +134,9 @@ void VFWCapture::cleanup() {
     isConnected = false;
 }
 
+// initCapture: Initialize VFW capture window and connect to capture driver
+// Steps: register window class -> create capture window -> connect driver
+//        -> set callbacks -> configure capture parameters
 bool VFWCapture::initCapture() {
     char capWndClass[] = "CapVfwClass";
     WNDCLASSEX wc = {0};
@@ -185,16 +204,19 @@ bool VFWCapture::initCapture() {
     return true;
 }
 
+// open: Reinitialize capture device with current settings
 bool VFWCapture::open() {
     release();
     return initCapture();
 }
 
+// release: Stop capture and cleanup all resources
 void VFWCapture::release() {
     stopCapture();
     cleanup();
 }
 
+// startCapture: Start continuous capture mode (capCaptureSequenceNoFile)
 bool VFWCapture::startCapture() {
     if (!isConnected || !hwnd) {
         return false;
@@ -214,6 +236,7 @@ bool VFWCapture::startCapture() {
     return false;
 }
 
+// stopCapture: Stop continuous capture
 void VFWCapture::stopCapture() {
     if (hwnd && g_captureRunning) {
         capCaptureStop(hwnd);
@@ -222,6 +245,7 @@ void VFWCapture::stopCapture() {
     }
 }
 
+// grab: Ensure capture is running (used in open-read-retrieve pattern)
 bool VFWCapture::grab() {
     if (!isConnected || !hwnd) {
         return false;
@@ -236,6 +260,7 @@ bool VFWCapture::grab() {
     return true;
 }
 
+// retrieve: Pop the next available frame from queue
 bool VFWCapture::retrieve(WebcamFrame& frame) {
     if (!frameQueue_ || frameQueue_->isEmpty()) {
         return false;
@@ -249,6 +274,7 @@ bool VFWCapture::retrieve(WebcamFrame& frame) {
     return false;
 }
 
+// setFormat: Set pixel format via BITMAPINFOHEADER and VFW fourcc
 bool VFWCapture::setFormat(PixelFormat format) {
     if (!isConnected || !hwnd) {
         return false;
@@ -290,6 +316,7 @@ bool VFWCapture::setFormat(PixelFormat format) {
     return true;
 }
 
+// getSupportedFormats: Probe device for supported formats by testing fourcc values
 std::vector<PixelFormat> VFWCapture::getSupportedFormats(int deviceIndex) {
     std::vector<PixelFormat> formats;
 
@@ -340,6 +367,7 @@ std::vector<PixelFormat> VFWCapture::getSupportedFormats(int deviceIndex) {
     return formats;
 }
 
+// read: Blocking read of single frame (with 200ms timeout)
 bool VFWCapture::read(WebcamFrame& frame) {
     if (!isConnected) {
         return false;
@@ -360,6 +388,7 @@ bool VFWCapture::read(WebcamFrame& frame) {
     return false;
 }
 
+// get: Get capture property value (width, height, fps, format)
 double VFWCapture::get(int propId) const {
     switch (propId) {
         case CAP_PROP_FRAME_WIDTH: return width;
@@ -370,6 +399,7 @@ double VFWCapture::get(int propId) const {
     }
 }
 
+// set: Set capture property value (width, height, format)
 bool VFWCapture::set(int propId, double value) {
     if (!isConnected) return false;
 
@@ -394,6 +424,7 @@ bool VFWCapture::set(int propId, double value) {
     return capSetVideoFormat(hwnd, &bmih, sizeof(BITMAPINFOHEADER)) != FALSE;
 }
 
+// printInfo: Print camera information to stdout
 void VFWCapture::printInfo() const {
     std::cout << "VFW Camera Info:" << std::endl;
     std::cout << "  Device: " << deviceName << std::endl;
@@ -407,6 +438,7 @@ void VFWCapture::printInfo() const {
     }
 }
 
+// getDeviceCount: Get total number of available VFW capture devices
 int VFWCapture::getDeviceCount() {
     WNDCLASSEX wc = {0};
     wc.cbSize = sizeof(WNDCLASSEX);
@@ -431,6 +463,7 @@ int VFWCapture::getDeviceCount() {
     return count;
 }
 
+// getDeviceInfo: Get device name and path by index
 bool VFWCapture::getDeviceInfo(int index, std::string& name, std::string& path) {
     WNDCLASSEX wc = {0};
     wc.cbSize = sizeof(WNDCLASSEX);
