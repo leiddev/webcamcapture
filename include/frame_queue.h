@@ -29,7 +29,7 @@ public:
     // pop (blocking): Wait until item is available, then dequeue into item
     bool pop(T& item);
 
-    // tryPush/tryPop: Non-blocking — return false immediately if queue
+    // tryPush/tryPop: Non-blocking - return false immediately if queue
     // is full (push) or empty (pop) instead of waiting
     bool tryPush(T&& item);
     bool tryPop(T& item);

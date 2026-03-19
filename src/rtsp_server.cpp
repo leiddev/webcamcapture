@@ -61,7 +61,7 @@ void H264FramedSource::deliverFrame() {
 
     // Only flush backlog when the queue has built up significantly (> 20 frames).
     // A small backlog (a few frames) is normal for burst traffic such as IDR frames
-    // and should NOT be discarded — doing so causes visible frame drops.
+    // and should NOT be discarded - doing so causes visible frame drops.
     while (frameQueue_->size() > 20) {
         H264Encoder::EncodedFrame stale;
         if (!frameQueue_->tryPop(stale)) {
