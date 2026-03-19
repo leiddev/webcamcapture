@@ -102,19 +102,38 @@ if(NOT MSVC)
   endif()
 
   if(arch_lowercase STREQUAL "aarch64" OR arch_lowercase STREQUAL "arm64")
+    # 添加编译器支持检测
+    include(CheckCXXCompilerFlag)
+    
+    # 检测是否支持 i8mm
+    check_cxx_compiler_flag("-march=armv8.2-a+dotprod+i8mm" COMPILER_SUPPORTS_I8MM)
+    if(COMPILER_SUPPORTS_I8MM)
+        set(NEON64_MARCH_FLAG "-march=armv8.2-a+dotprod+i8mm")
+    else()
+        # 降级到 dotprod（GCC 9.4 支持）
+        set(NEON64_MARCH_FLAG "-march=armv8.2-a+dotprod")
+    endif()
+
     # Enable AArch64 Neon dot-product and i8mm kernels.
     add_library(${ly_lib_name}_neon64 OBJECT
       ${ly_src_dir}/compare_neon64.cc
       ${ly_src_dir}/rotate_neon64.cc
       ${ly_src_dir}/row_neon64.cc
       ${ly_src_dir}/scale_neon64.cc)
-    target_compile_options(${ly_lib_name}_neon64 PRIVATE -march=armv8.2-a+dotprod+i8mm)
+    target_compile_options(${ly_lib_name}_neon64 PRIVATE ${NEON64_MARCH_FLAG})
     list(APPEND ly_lib_parts $<TARGET_OBJECTS:${ly_lib_name}_neon64>)
+
+    check_cxx_compiler_flag("-march=armv8.5-a+i8mm+sve2" COMPILER_SUPPORTS_SVE2)
+    if(COMPILER_SUPPORTS_SVE2)
+        set(SVE_MARCH_FLAG "-march=armv8.5-a+i8mm+sve2")
+    else()
+        set(SVE_MARCH_FLAG "-march=armv8.5-a+sve")
+    endif()
 
     # Enable AArch64 SVE kernels.
     add_library(${ly_lib_name}_sve OBJECT
       ${ly_src_dir}/row_sve.cc)
-    target_compile_options(${ly_lib_name}_sve PRIVATE -march=armv8.5-a+i8mm+sve2)
+    target_compile_options(${ly_lib_name}_sve PRIVATE ${SVE_MARCH_FLAG})
     list(APPEND ly_lib_parts $<TARGET_OBJECTS:${ly_lib_name}_sve>)
 
     set(OLD_CMAKE_REQUIRED_FLAGS ${CMAKE_REQUIRED_FLAGS})
