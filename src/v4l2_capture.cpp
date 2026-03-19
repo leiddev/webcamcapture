@@ -1,5 +1,8 @@
 #ifdef __unix__
 
+// Linux V4L2 (Video4Linux2) capture backend implementation
+// Provides video capture via /dev/videoX devices using memory mapping
+
 #include <fcntl.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
@@ -19,9 +22,7 @@
 #include "webcam_interface.h"
 #include "v4l2_capture.h"
 
-static bool g_isJpeg = false;
-static long g_actualSize = 0;
-
+// Convert PixelFormat enum to V4L2 fourcc pixel format
 static uint32_t pixelFormatToV4L2(PixelFormat fmt) {
     switch (fmt) {
         case PixelFormat::MJPG: return V4L2_PIX_FMT_MJPEG;
@@ -34,6 +35,7 @@ static uint32_t pixelFormatToV4L2(PixelFormat fmt) {
     }
 }
 
+// Convert V4L2 fourcc pixel format to PixelFormat enum
 static PixelFormat v4l2ToPixelFormat(uint32_t v4l2Fmt) {
     switch (v4l2Fmt) {
         case V4L2_PIX_FMT_MJPEG: return PixelFormat::MJPG;
@@ -48,6 +50,7 @@ static PixelFormat v4l2ToPixelFormat(uint32_t v4l2Fmt) {
     }
 }
 
+// Convert PixelFormat enum to human-readable string
 static const char* pixelFormatToString(PixelFormat fmt) {
     switch (fmt) {
         case PixelFormat::MJPG: return "MJPG";
@@ -60,11 +63,14 @@ static const char* pixelFormatToString(PixelFormat fmt) {
     }
 }
 
+// Check if data buffer contains JPEG magic bytes (FF D8)
 static bool isJpegData(uint8_t* data, long size) {
     if (size < 2) return false;
     return data[0] == 0xFF && data[1] == 0xD8;
 }
 
+// xioctl: Wrapper for ioctl with retry on EINTR/EAGAIN
+// Retries with exponential backoff to handle interrupted system calls
 int V4L2Capture::xioctl(int req, void* arg) const {
     struct timespec poll_time;
     int ret;
@@ -80,6 +86,11 @@ int V4L2Capture::xioctl(int req, void* arg) const {
     return ret;
 }
 
+// ---------------------------------------------------------------------------
+// V4L2Capture implementation
+// ---------------------------------------------------------------------------
+
+// Constructor: Initialize capture device and open device
 V4L2Capture::V4L2Capture(const WebcamConfig& config)
     : WebcamCaptureImpl(config), fd(-1), n_buffers(0), current_buffer_index(-1),
       isStreaming(false), useMplane(false) {
@@ -87,15 +98,18 @@ V4L2Capture::V4L2Capture(const WebcamConfig& config)
     open();
 }
 
+// Destructor: Release all resources
 V4L2Capture::~V4L2Capture() {
     release();
 }
 
+// open: Reinitialize capture device with current settings
 bool V4L2Capture::open() {
     release();
     return initDevice();
 }
 
+// release: Stop streaming, cleanup buffers, and close device file descriptor
 void V4L2Capture::release() {
     stopStreaming();
     cleanupBuffers();
@@ -106,6 +120,7 @@ void V4L2Capture::release() {
     }
 }
 
+// cleanupBuffers: Unmap all memory-mapped buffers and reset buffer state
 void V4L2Capture::cleanupBuffers() {
     for (int i = 0; i < n_buffers; ++i) {
         for (int p = 0; p < MAX_PLANES; ++p) {
@@ -119,6 +134,8 @@ void V4L2Capture::cleanupBuffers() {
     current_buffer_index = -1;
 }
 
+// initDevice: Open V4L2 device and configure capture parameters
+// Steps: open device -> query capabilities -> set format -> setup buffers
 bool V4L2Capture::initDevice() {
     char devPath[32];
     snprintf(devPath, sizeof(devPath), "/dev/video%d", deviceIndex);
@@ -160,6 +177,8 @@ bool V4L2Capture::initDevice() {
     return setupBuffers();
 }
 
+// configureFormat: Set video capture format (resolution and pixel format)
+// Queries device to verify format support and updates width/height/pixelFormat
 bool V4L2Capture::configureFormat(int w, int h, PixelFormat format) {
     uint32_t v4l2FormatType = useMplane ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE : V4L2_BUF_TYPE_VIDEO_CAPTURE;
 
@@ -199,6 +218,7 @@ bool V4L2Capture::configureFormat(int w, int h, PixelFormat format) {
     return true;
 }
 
+// startStreaming: Start video capture by issuing VIDIOC_STREAMON
 bool V4L2Capture::startStreaming() {
     if (isStreaming) return true;
 
@@ -212,6 +232,7 @@ bool V4L2Capture::startStreaming() {
     return true;
 }
 
+// stopStreaming: Stop video capture by issuing VIDIOC_STREAMOFF
 bool V4L2Capture::stopStreaming() {
     if (!isStreaming) return true;
 
@@ -224,6 +245,8 @@ bool V4L2Capture::stopStreaming() {
     return true;
 }
 
+// setupBuffers: Request and mmap buffers for streaming capture
+// Allocates MAX_N_BUFFERS buffers using V4L2_MEMORY_MMAP
 bool V4L2Capture::setupBuffers() {
     cleanupBuffers();
 
@@ -308,6 +331,8 @@ bool V4L2Capture::setupBuffers() {
     return true;
 }
 
+// grab: Dequeue next frame from capture device (with 2s timeout)
+// Uses poll() to wait for frame availability, then VIDIOC_DQBUF to dequeue
 bool V4L2Capture::grab() {
     if (fd < 0) return false;
 
@@ -366,6 +391,7 @@ bool V4L2Capture::grab() {
     return true;
 }
 
+// retrieve: Copy dequeued frame data into WebcamFrame and requeue buffer
 bool V4L2Capture::retrieve(WebcamFrame& frame) {
     if (fd < 0 || current_buffer_index < 0) return false;
 
@@ -402,6 +428,7 @@ bool V4L2Capture::retrieve(WebcamFrame& frame) {
     return true;
 }
 
+// read: Blocking read of single frame (grab + retrieve)
 bool V4L2Capture::read(WebcamFrame& frame) {
     if (fd < 0) return false;
 
@@ -409,6 +436,7 @@ bool V4L2Capture::read(WebcamFrame& frame) {
     return retrieve(frame);
 }
 
+// get: Get capture property value (width, height, fps, format)
 double V4L2Capture::get(int propId) const {
     if (fd < 0) return 0;
 
@@ -436,6 +464,7 @@ double V4L2Capture::get(int propId) const {
     }
 }
 
+// set: Set capture property value (width, height, format, fps)
 bool V4L2Capture::set(int propId, double value) {
     if (fd < 0) return false;
 
@@ -459,6 +488,8 @@ bool V4L2Capture::set(int propId, double value) {
     }
 }
 
+// setFormat: Change pixel format (reconfigures device and buffers)
+// Stops streaming, changes format, and restarts buffer allocation
 bool V4L2Capture::setFormat(PixelFormat format) {
     if (fd < 0) return false;
 
@@ -472,6 +503,7 @@ bool V4L2Capture::setFormat(PixelFormat format) {
     return setupBuffers();
 }
 
+// printInfo: Print camera information to stdout
 void V4L2Capture::printInfo() const {
     std::cout << "V4L2 Camera Info:" << std::endl;
     std::cout << "  Device: " << devicePath << std::endl;
@@ -486,6 +518,7 @@ void V4L2Capture::printInfo() const {
     }
 }
 
+// getDeviceCount: Get total number of available V4L2 capture devices
 int V4L2Capture::getDeviceCount() {
     int count = 0;
     char devPath[32];
@@ -506,6 +539,7 @@ int V4L2Capture::getDeviceCount() {
     return count;
 }
 
+// getDeviceInfo: Get device name and path by index
 bool V4L2Capture::getDeviceInfo(int index, std::string& name, std::string& path) {
     int count = 0;
     char devPath[32];
@@ -532,6 +566,7 @@ bool V4L2Capture::getDeviceInfo(int index, std::string& name, std::string& path)
     return false;
 }
 
+// getSupportedFormats: Enumerate supported pixel formats for specified device
 std::vector<PixelFormat> V4L2Capture::getSupportedFormats(int deviceIndex) {
     std::vector<PixelFormat> formats;
     char devPath[32];
