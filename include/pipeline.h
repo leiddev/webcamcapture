@@ -72,12 +72,12 @@ public:
 
 private:
     enum class StageIdx {
-        Capture, Convert, Detect, Osd, Encode, Stream, Count,
-        StageCount
+        Capture, Convert, Detect, Osd, Encode, Stream,
+        Count
     };
 
     struct FpsCounters {
-        std::array<std::atomic<int>, static_cast<int>(StageIdx::StageCount)> counters = {};
+        std::array<std::atomic<int>, static_cast<int>(StageIdx::Count)> counters = {};
 
         std::atomic<int>& operator[](StageIdx idx) {
             return counters[static_cast<int>(idx)];
