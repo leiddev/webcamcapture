@@ -7,6 +7,7 @@
 #include <condition_variable>
 #include <mutex>
 #include <vector>
+#include <array>
 
 #include "webcam_interface.h"
 #include "frame_queue.h"
@@ -16,6 +17,9 @@
 #include "osd_renderer.h"
 #include "face_detector.h"
 #include "mp4_writer.h"
+
+using YuvFrameQueue  = FrameQueue<std::vector<uint8_t>>;
+using H264FrameQueue = FrameQueue<H264Encoder::EncodedFrame>;
 
 class VideoPipeline {
 public:
@@ -38,20 +42,20 @@ public:
     };
 
     struct Stats {
-        int captureFps;
-        int convertFps;
-        int detectFps;
-        int osdFps;
-        int encodeFps;
-        int streamFps;
-        int captureQueueSize;
-        int convertQueueSize;
-        int detectQueueSize;
-        int osdQueueSize;
-        int h264QueueSize;
-        int encodeDrop;
-        int streamDelivered;
-        int streamDrop;
+        int captureFps = 0;
+        int convertFps = 0;
+        int detectFps = 0;
+        int osdFps = 0;
+        int encodeFps = 0;
+        int streamFps = 0;
+        int captureQueueSize = 0;
+        int convertQueueSize = 0;
+        int detectQueueSize = 0;
+        int osdQueueSize = 0;
+        int h264QueueSize = 0;
+        int encodeDrop = 0;
+        int streamDelivered = 0;
+        int streamDrop = 0;
     };
 
     VideoPipeline();
@@ -67,6 +71,34 @@ public:
     RtspServer* getRtspServer() { return rtspServer_.get(); }
 
 private:
+    enum class StageIdx {
+        Capture, Convert, Detect, Osd, Encode, Stream, Count,
+        StageCount
+    };
+
+    struct FpsCounters {
+        std::array<std::atomic<int>, static_cast<int>(StageIdx::StageCount)> counters = {};
+
+        std::atomic<int>& operator[](StageIdx idx) {
+            return counters[static_cast<int>(idx)];
+        }
+        const std::atomic<int>& operator[](StageIdx idx) const {
+            return counters[static_cast<int>(idx)];
+        }
+    };
+
+    bool initCapture();
+    bool initConverter();
+    bool initDetect();
+    bool initOsd();
+    bool initEncoder();
+    bool initStream();
+    void initMp4Record();
+
+    void startThreads();
+    void stopThreads();
+    void releaseResources();
+
     void captureLoop();
     void convertLoop();
     void detectLoop();
@@ -83,11 +115,11 @@ private:
     std::unique_ptr<Mp4Writer> mp4Writer_;
 
     FrameQueue<WebcamFrame> captureQueue_{ 10 };
-    FrameQueue<std::vector<uint8_t>> convertQueue_{ 10 };
-    FrameQueue<std::vector<uint8_t>> detectQueue_{ 10 };
-    FrameQueue<std::vector<uint8_t>> osdQueue_{ 10 };
-    FrameQueue<H264Encoder::EncodedFrame> h264Queue_{ 30 };
-    FrameQueue<H264Encoder::EncodedFrame> mp4Queue_{ 30 };
+    YuvFrameQueue  convertQueue_{ 10 };
+    YuvFrameQueue  detectQueue_{ 10 };
+    YuvFrameQueue  osdQueue_{ 10 };
+    H264FrameQueue h264Queue_{ 30 };
+    H264FrameQueue mp4Queue_{ 30 };
 
     std::vector<FaceRectangle> currentFaces_;
     std::mutex facesMutex_;
@@ -103,15 +135,12 @@ private:
 
     Config config_;
 
-    std::atomic<int> captureFpsCounter_;
-    std::atomic<int> convertFpsCounter_;
-    std::atomic<int> detectFpsCounter_;
-    std::atomic<int> osdFpsCounter_;
-    std::atomic<int> encodeFpsCounter_;
-    std::atomic<int> streamFpsCounter_;
-    std::atomic<int> encodeDropCounter_;
+    FpsCounters fpsCounters_;
+    std::atomic<int> encodeDropCounter_{ 0 };
 
     std::chrono::steady_clock::time_point lastFpsTime_;
+
+    static constexpr int kPopTimeoutMs = 100;
 };
 
 #endif // VIDEO_PIPELINE_H

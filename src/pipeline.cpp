@@ -11,8 +11,7 @@
 #include "libyuv/convert_argb.h"
 
 VideoPipeline::VideoPipeline()
-    : running_(false), captureFpsCounter_(0), convertFpsCounter_(0), detectFpsCounter_(0),
-      osdFpsCounter_(0), encodeFpsCounter_(0), streamFpsCounter_(0), encodeDropCounter_(0) {
+    : running_(false) {
     lastFpsTime_ = std::chrono::steady_clock::now();
 }
 
@@ -33,86 +32,129 @@ bool VideoPipeline::start(const Config& config) {
     osdQueue_.setBlocking(false);
     h264Queue_.setBlocking(false);
     mp4Queue_.setBlocking(false);
-    
-    webcam_ = std::make_unique<WebcamCapture>(WebcamConfig{ config.backend, config.deviceIndex, config.width, config.height, config.pixelFormat, config.fps });
+
+    if (!initCapture()) {
+        return false;
+    }
+    if (!initConverter()) {
+        return false;
+    }
+    if (config.enableDetect) {
+        if (!initDetect()) {
+            return false;
+        }
+    }
+    if (config.enableOsd) {
+        if (!initOsd()) {
+            return false;
+        }
+    }
+    if (!initEncoder()) {
+        return false;
+    }
+    if (!initStream()) {
+        return false;
+    }
+    if (config.enableMp4Record) {
+        initMp4Record();
+    }
+
+    running_ = true;
+    startThreads();
+
+    return true;
+}
+
+bool VideoPipeline::initCapture() {
+    webcam_ = std::make_unique<WebcamCapture>(WebcamConfig{
+        config_.backend, config_.deviceIndex, config_.width, config_.height,
+        config_.pixelFormat, config_.fps });
     if (!webcam_->isOpened()) {
         std::cerr << "Failed to open camera" << std::endl;
         return false;
     }
-
     webcam_->startCapture();
+    return true;
+}
 
-    converter_ = std::unique_ptr<YuvConverter>(new YuvConverter());
-    if (!converter_->init(config.width, config.height)) {
+bool VideoPipeline::initConverter() {
+    converter_ = std::make_unique<YuvConverter>();
+    if (!converter_->init(config_.width, config_.height)) {
         std::cerr << "Failed to initialize YUV converter" << std::endl;
         return false;
     }
+    return true;
+}
 
-    if (config.enableOsd) {
-        osdRenderer_ = std::unique_ptr<OsdRenderer>(new OsdRenderer());
-        std::string fontPath = config.fontPath;
-        if (fontPath.empty()) {
-            fontPath = OsdRenderer::getDefaultFontPath();
-        }
-        if (!osdRenderer_->init(fontPath, config.width, config.height)) {
-            std::cerr << "Failed to initialize OSD renderer" << std::endl;
-            return false;
-        }
-        std::cout << "OSD enabled" << std::endl;
+bool VideoPipeline::initDetect() {
+    faceDetector_ = std::make_unique<FaceDetector>();
+    if (!faceDetector_->init()) {
+        std::cerr << "Failed to initialize detector" << std::endl;
+        return false;
     }
+    std::cout << "Face detection enabled" << std::endl;
+    return true;
+}
 
-    if (config.enableDetect) {
-        faceDetector_ = std::make_unique<FaceDetector>();
-        if (!faceDetector_->init()) {
-            std::cerr << "Failed to initialize detector" << std::endl;
-            return false;
-        }
-        std::cout << "Face detection enabled" << std::endl;
+bool VideoPipeline::initOsd() {
+    osdRenderer_ = std::make_unique<OsdRenderer>();
+    std::string fontPath = config_.fontPath;
+    if (fontPath.empty()) {
+        fontPath = OsdRenderer::getDefaultFontPath();
     }
+    if (!osdRenderer_->init(fontPath, config_.width, config_.height)) {
+        std::cerr << "Failed to initialize OSD renderer" << std::endl;
+        return false;
+    }
+    std::cout << "OSD enabled" << std::endl;
+    return true;
+}
 
-    encoder_ = std::unique_ptr<H264Encoder>(new H264Encoder());
-    if (!encoder_->init(config.width, config.height, config.fps, config.bitrate)) {
+bool VideoPipeline::initEncoder() {
+    encoder_ = std::make_unique<H264Encoder>();
+    if (!encoder_->init(config_.width, config_.height, config_.fps, config_.bitrate)) {
         std::cerr << "Failed to initialize H264 encoder" << std::endl;
         return false;
     }
+    return true;
+}
 
-    rtspServer_ = std::unique_ptr<RtspServer>(new RtspServer());
-    if (!rtspServer_->init(config.rtspPort, encoder_->getSPS(), encoder_->getPPS(), config_.width, config_.height, config.bitrate)) {
+bool VideoPipeline::initStream() {
+    rtspServer_ = std::make_unique<RtspServer>();
+    if (!rtspServer_->init(config_.rtspPort, encoder_->getSPS(), encoder_->getPPS(),
+                           config_.width, config_.height, config_.bitrate)) {
         std::cerr << "Failed to initialize RTSP server" << std::endl;
         return false;
     }
-
     rtspServer_->setVideoSource(&h264Queue_);
     rtspServer_->start();
+    return true;
+}
 
-    if (config.enableMp4Record) {
-        mp4Writer_ = std::make_unique<Mp4Writer>();
-        if (!mp4Writer_->init(config.mp4Filename, config.width, config.height,
-                              config.fps, encoder_->getSPS(), encoder_->getPPS())) {
-            std::cerr << "Failed to initialize MP4 writer" << std::endl;
-            mp4Writer_.reset();
-        } else {
-            std::cout << "MP4 recording enabled: " << config.mp4Filename << std::endl;
-        }
+void VideoPipeline::initMp4Record() {
+    mp4Writer_ = std::make_unique<Mp4Writer>();
+    if (!mp4Writer_->init(config_.mp4Filename, config_.width, config_.height,
+                          config_.fps, encoder_->getSPS(), encoder_->getPPS())) {
+        std::cerr << "Failed to initialize MP4 writer" << std::endl;
+        mp4Writer_.reset();
+    } else {
+        std::cout << "MP4 recording enabled: " << config_.mp4Filename << std::endl;
     }
+}
 
-    running_ = true;
-
-    captureThread_ = std::thread(&VideoPipeline::captureLoop, this);
-    convertThread_ = std::thread(&VideoPipeline::convertLoop, this);
-    if (config.enableDetect) {
+void VideoPipeline::startThreads() {
+    captureThread_  = std::thread(&VideoPipeline::captureLoop,     this);
+    convertThread_ = std::thread(&VideoPipeline::convertLoop,    this);
+    if (config_.enableDetect) {
         detectThread_ = std::thread(&VideoPipeline::detectLoop, this);
     }
-    if (config.enableOsd) {
+    if (config_.enableOsd) {
         osdThread_ = std::thread(&VideoPipeline::osdLoop, this);
     }
     encodeThread_ = std::thread(&VideoPipeline::encodeLoop, this);
-
-    if (config.enableMp4Record && mp4Writer_) {
+    if (config_.enableMp4Record && mp4Writer_) {
         mp4RecordThread_ = std::thread(&VideoPipeline::mp4RecordLoop, this);
     }
-
-    return true;
 }
 
 void VideoPipeline::stop() {
@@ -121,7 +163,11 @@ void VideoPipeline::stop() {
     }
 
     running_ = false;
+    stopThreads();
+    releaseResources();
+}
 
+void VideoPipeline::stopThreads() {
     captureQueue_.setBlocking(false);
     convertQueue_.setBlocking(false);
     detectQueue_.setBlocking(false);
@@ -129,27 +175,27 @@ void VideoPipeline::stop() {
     h264Queue_.setBlocking(false);
     mp4Queue_.setBlocking(false);
 
-    if (captureThread_.joinable()) captureThread_.join();
-    if (convertThread_.joinable()) convertThread_.join();
-    if (detectThread_.joinable()) detectThread_.join();
-    if (osdThread_.joinable()) osdThread_.join();
-    if (encodeThread_.joinable()) encodeThread_.join();
-    if (mp4RecordThread_.joinable()) mp4RecordThread_.join();
+    if (captureThread_.joinable())     captureThread_.join();
+    if (convertThread_.joinable())    convertThread_.join();
+    if (detectThread_.joinable())     detectThread_.join();
+    if (osdThread_.joinable())        osdThread_.join();
+    if (encodeThread_.joinable())      encodeThread_.join();
+    if (mp4RecordThread_.joinable())   mp4RecordThread_.join();
+}
 
+void VideoPipeline::releaseResources() {
     if (webcam_) {
         webcam_->stopCapture();
     }
-
     if (faceDetector_) {
         faceDetector_->release();
     }
-
     if (osdRenderer_) {
         osdRenderer_->release();
     }
-
-    rtspServer_->stop();
-
+    if (rtspServer_) {
+        rtspServer_->stop();
+    }
     if (mp4Writer_) {
         mp4Writer_->close();
         mp4Writer_.reset();
@@ -168,7 +214,7 @@ void VideoPipeline::captureLoop() {
         }
 
         captureQueue_.push(std::move(frame));
-        captureFpsCounter_++;
+        fpsCounters_[StageIdx::Capture]++;
     }
 
     std::cout << "Capture thread stopped" << std::endl;
@@ -180,7 +226,7 @@ void VideoPipeline::convertLoop() {
     while (running_) {
         WebcamFrame frame;
 
-        if (!captureQueue_.pop(frame, 100)) {
+        if (!captureQueue_.pop(frame, kPopTimeoutMs)) {
             continue;
         }
 
@@ -198,7 +244,7 @@ void VideoPipeline::convertLoop() {
         }
 
         convertQueue_.push(std::move(yuvData));
-        convertFpsCounter_++;
+        fpsCounters_[StageIdx::Convert]++;
     }
 
     std::cout << "Convert thread stopped" << std::endl;
@@ -234,7 +280,7 @@ void VideoPipeline::detectLoop() {
     while (running_) {
         std::vector<uint8_t> yuvData;
 
-        if (!convertQueue_.pop(yuvData, 100)) {
+        if (!convertQueue_.pop(yuvData, kPopTimeoutMs)) {
             continue;
         }
     
@@ -277,7 +323,7 @@ void VideoPipeline::detectLoop() {
             currentFaces_ = faces;
         }
         detectQueue_.push(std::move(yuvData));
-        detectFpsCounter_++;
+        fpsCounters_[StageIdx::Detect]++;
     }
 
     std::cout << "Detect thread stopped" << std::endl;
@@ -293,11 +339,11 @@ void VideoPipeline::osdLoop() {
         std::vector<uint8_t> yuvData;
 
         if (config_.enableDetect) {
-            if (!detectQueue_.pop(yuvData, 100)) {
+            if (!detectQueue_.pop(yuvData, kPopTimeoutMs)) {
                 continue;
             }
         } else {
-            if (!convertQueue_.pop(yuvData, 100)) {
+            if (!convertQueue_.pop(yuvData, kPopTimeoutMs)) {
                 continue;
             }
         }
@@ -335,7 +381,7 @@ void VideoPipeline::osdLoop() {
         osdRenderer_->overlayToI420(yuvData.data(), config_.width, config_.height);
 
         osdQueue_.push(std::move(yuvData));
-        osdFpsCounter_++;
+        fpsCounters_[StageIdx::Osd]++;
     }
 
     std::cout << "OSD thread stopped" << std::endl;
@@ -348,15 +394,15 @@ void VideoPipeline::encodeLoop() {
         std::vector<uint8_t> yuvData;
 
         if (config_.enableOsd) {
-            if (!osdQueue_.pop(yuvData, 100)) {
+            if (!osdQueue_.pop(yuvData, kPopTimeoutMs)) {
                 continue;
             }
         } else if (config_.enableDetect) {
-            if (!detectQueue_.pop(yuvData, 100)) {
+            if (!detectQueue_.pop(yuvData, kPopTimeoutMs)) {
                 continue;
             }
         } else {
-            if (!convertQueue_.pop(yuvData, 100)) {
+            if (!convertQueue_.pop(yuvData, kPopTimeoutMs)) {
                 continue;
             }
         }
@@ -381,7 +427,7 @@ void VideoPipeline::encodeLoop() {
 
             h264Queue_.tryPush(std::move(nal));
         }
-        encodeFpsCounter_++;
+        fpsCounters_[StageIdx::Encode]++;
     }
 
     std::cout << "Encode thread stopped" << std::endl;
@@ -393,7 +439,7 @@ void VideoPipeline::mp4RecordLoop() {
     while (running_) {
         H264Encoder::EncodedFrame frame;
 
-        if (!mp4Queue_.pop(frame, 100)) {
+        if (!mp4Queue_.pop(frame, kPopTimeoutMs)) {
             continue;
         }
 
@@ -412,33 +458,29 @@ VideoPipeline::Stats VideoPipeline::getStats() {
     Stats stats = {};
 
     if (elapsed > 0) {
-        stats.captureFps = static_cast<int>(captureFpsCounter_.load() / elapsed);
-        stats.convertFps = static_cast<int>(convertFpsCounter_.load() / elapsed);
-        stats.detectFps = static_cast<int>(detectFpsCounter_.load() / elapsed);
-        stats.osdFps = static_cast<int>(osdFpsCounter_.load() / elapsed);
-        stats.encodeFps = static_cast<int>(encodeFpsCounter_.load() / elapsed);
-        stats.streamFps = static_cast<int>(streamFpsCounter_.load() / elapsed);
+        stats.captureFps = static_cast<int>(fpsCounters_[StageIdx::Capture].load() / elapsed);
+        stats.convertFps = static_cast<int>(fpsCounters_[StageIdx::Convert].load() / elapsed);
+        stats.detectFps  = static_cast<int>(fpsCounters_[StageIdx::Detect].load()  / elapsed);
+        stats.osdFps     = static_cast<int>(fpsCounters_[StageIdx::Osd].load()     / elapsed);
+        stats.encodeFps  = static_cast<int>(fpsCounters_[StageIdx::Encode].load()  / elapsed);
 
-        captureFpsCounter_.store(0);
-        convertFpsCounter_.store(0);
-        detectFpsCounter_.store(0);
-        osdFpsCounter_.store(0);
-        encodeFpsCounter_.store(0);
-        streamFpsCounter_.store(0);
+        for (auto& c : fpsCounters_.counters) {
+            c.store(0);
+        }
         lastFpsTime_ = now;
     }
 
     stats.captureQueueSize = static_cast<int>(captureQueue_.size());
     stats.convertQueueSize = static_cast<int>(convertQueue_.size());
-    stats.detectQueueSize = static_cast<int>(detectQueue_.size());
-    stats.osdQueueSize = static_cast<int>(osdQueue_.size());
-    stats.h264QueueSize = static_cast<int>(h264Queue_.size());
-    stats.encodeDrop = static_cast<int>(encodeDropCounter_.exchange(0));
+    stats.detectQueueSize  = static_cast<int>(detectQueue_.size());
+    stats.osdQueueSize     = static_cast<int>(osdQueue_.size());
+    stats.h264QueueSize    = static_cast<int>(h264Queue_.size());
+    stats.encodeDrop       = static_cast<int>(encodeDropCounter_.exchange(0));
 
     if (rtspServer_ && rtspServer_->getVideoSource()) {
         auto* src = rtspServer_->getVideoSource();
         stats.streamDelivered = static_cast<int>(src->deliveredCount());
-        stats.streamDrop = static_cast<int>(src->dropCount());
+        stats.streamDrop      = static_cast<int>(src->dropCount());
     }
 
     return stats;
