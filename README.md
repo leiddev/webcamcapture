@@ -4,7 +4,7 @@ A cross-platform webcam capture application with real-time video processing pipe
 
 ## Features
 
-- **Real-time webcam capture** - Windows (VFW) and Linux (V4L2) support
+- **Real-time webcam capture** - Windows (DirectShow + VFW) and Linux (V4L2) support
 - **JPEG image capture** - Save snapshots manually or automatically
 - **H.264 encoding** - Hardware-accelerated video encoding using x264
 - **YUV color space conversion** - Fast I420 conversion using libyuv
@@ -19,7 +19,7 @@ A cross-platform webcam capture application with real-time video processing pipe
 
 - CMake 3.10+
 - C++14 compatible compiler
-- Windows: Visual Studio 2019+ with Windows SDK (VFW)
+- Windows: Visual Studio 2019+ with Windows SDK (DirectShow / VFW)
 - Linux: V4L2 development libraries
 
 All third-party dependencies are integrated in `3rdparty/` and built automatically via CMake ExternalProject:
@@ -90,6 +90,7 @@ webcam_capture [options]
 
 Common options:
 
+- `--vfw` - Use VFW capture backend (default: DirectShow) (Windows only)
 - `--device <index>` - Camera device index (default: 0)
 - `--jpeg` - Start in **JPEG capture mode** (default is RTSP mode)
 - `--rtsp` - Start in **RTSP streaming mode** (default)
@@ -133,25 +134,61 @@ Webcam Capture
 FrameQueue
     ↓
 YUV Converter
-    ↓ 
+    ↓
 FrameQueue
     ↓
 Detector (optional)
     ↓
 FrameQueue
-    ↓ 
+    ↓
 OSD Renderer (optional)
-    ↓ 
+    ↓
 FrameQueue
-    ↓ 
+    ↓
 H.264 Encoder
     ↓
 FrameQueue
-    ↓ 
+    ↓
 RTSP Server ←→ MP4 Writer (parallel)
     ↓        ↓
 Network    MP4 File
 ```
+
+## DirectShow Backend (Windows)
+
+On Windows, the capture backend uses **DirectShow** instead of the deprecated Sample Grabber filter. The architecture is built from scratch with two custom COM objects:
+
+### FrameSinkFilter
+
+A minimal DirectShow filter with a single input pin that implements:
+
+- `IBaseFilter` — filter lifecycle (AddRef/Release, state transitions, graph management)
+- `IEnumPins` — enumerates the single input pin
+- `IPin` (input) — receives connection requests and media type negotiation
+- `IMemInputPin` — receives video frames via `Receive()`
+
+### Frame Flow
+
+```
+Camera Filter (Capture Device)
+        ↓ (PIN_CATEGORY_CAPTURE)
+FrameSinkFilter::FrameSinkInputPin::Receive()
+        ↓
+FrameQueue<WebcamFrame>
+```
+
+Frames arrive as compressed `IMediaSample` buffers (e.g. MJPG, YUY2) and are pushed directly into the `FrameQueue` without any intermediate copy through Sample Grabber callbacks.
+
+### Format Support
+
+| Format | GUID | Notes |
+|--------|------|-------|
+| MJPG | MEDIASUBTYPE_MJPG | Preferred for USB cameras |
+| YUY2 | MEDIASUBTYPE_YUY2 | Uncompressed, higher bandwidth |
+
+### Fallback
+
+If `ICaptureGraphBuilder2::RenderStream` fails to build the graph automatically, the code falls back to manual pin enumeration and `IGraphBuilder::Connect`.
 
 ## License
 
