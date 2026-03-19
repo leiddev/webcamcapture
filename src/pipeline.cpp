@@ -11,7 +11,7 @@
 #include "libyuv/convert_argb.h"
 
 VideoPipeline::VideoPipeline()
-    : running_(false), captureFpsCounter_(0), convertFpsCounter_(0),
+    : running_(false), captureFpsCounter_(0), convertFpsCounter_(0), detectFpsCounter_(0),
       osdFpsCounter_(0), encodeFpsCounter_(0), streamFpsCounter_(0), encodeDropCounter_(0) {
     lastFpsTime_ = std::chrono::steady_clock::now();
 }
