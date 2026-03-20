@@ -230,7 +230,7 @@ void VideoPipeline::convertLoop() {
             continue;
         }
 
-        std::vector<uint8_t> yuvData(YuvConverter::calculateI420Size(config_.width, config_.height));
+        std::vector<uint8_t> yuvData(converter_->getOutputSize());
 
         bool success = false;
         if (frame.isJpeg) {
