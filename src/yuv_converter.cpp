@@ -49,7 +49,7 @@ bool YuvConverter::convertRgbToI420(const uint8_t* rgb24, uint8_t* i420Out) {
     uint8_t* vPlane = uPlane + (width_ * height_ / 4);
 
     int result = libyuv::RGB24ToI420(
-        rgb24, width_,
+        rgb24, width_ * 3,
         yPlane, width_,
         uPlane, width_ / 2,
         vPlane, width_ / 2,

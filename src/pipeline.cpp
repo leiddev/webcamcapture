@@ -236,6 +236,10 @@ void VideoPipeline::convertLoop() {
         if (frame.isJpeg) {
             success = converter_->convertJpegToI420(frame.data, frame.size, yuvData.data());
         } else {
+            if (config_.width * config_.height * 3 > frame.size) {
+                std::cout << "Error RGB24 frame size: " << frame.size << std::endl;
+                continue;
+            }
             success = converter_->convertRgbToI420(frame.data, yuvData.data());
         }
 
