@@ -65,10 +65,10 @@ bool Mp4Writer::init(const std::string& filename, int width, int height, int fps
 
     // Write SPS and PPS
     if (!sps.empty()) {
-        MP4AddH264SequenceParameterSet(mp4File_, videoTrack_, sps.data(), sps.size());
+        MP4AddH264SequenceParameterSet(mp4File_, videoTrack_, sps.data(), static_cast<uint16_t>(sps.size()));
     }
     if (!pps.empty()) {
-        MP4AddH264PictureParameterSet(mp4File_, videoTrack_, pps.data(), pps.size());
+        MP4AddH264PictureParameterSet(mp4File_, videoTrack_, pps.data(), static_cast<uint16_t>(pps.size()));
     }
 
     recording_ = true;
@@ -138,7 +138,7 @@ void Mp4Writer::writeFrame(const H264Encoder::EncodedFrame& frame) {
         mp4File_,
         videoTrack_,
         data + offset,
-        nalSize,
+        static_cast<uint32_t>(nalSize),
         sampleDuration_,  // duration
         0,                 // renderingOffset
         frame.keyframe    // isSyncSample
