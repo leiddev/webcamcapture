@@ -26,8 +26,7 @@ bool MpegTsWriter::init(const std::string& filename, int width, int height, int 
         return false;
     }
 
-    file_.open(filename, std::ios::binary | std::ios::trunc);
-    if (!file_.is_open()) {
+    if (!mediaOpen(filename)) {
         std::cerr << "MpegTsWriter: Failed to open file: " << filename << std::endl;
         return false;
     }
@@ -55,17 +54,14 @@ void MpegTsWriter::close() {
 
     recording_ = false;
 
-    if (file_.is_open()) {
-        file_.flush();
-        file_.close();
-    }
+    mediaClose();
 
     initialized_ = false;
     std::cout << "MpegTsWriter: Closed" << std::endl;
 }
 
 void MpegTsWriter::writeFrame(const H264Encoder::EncodedFrame& frame) {
-    if (!initialized_ || !recording_ || !file_.is_open()) {
+    if (!initialized_ || !recording_ || !mediaIsOpen()) {
         return;
     }
 
@@ -347,7 +343,7 @@ void MpegTsWriter::writePesPacket(const uint8_t* nalData, size_t nalSize,
             written += nalCopy;
         }
 
-        file_.write(reinterpret_cast<const char*>(packet), TS_PACKET_SIZE);
+        mediaWrite(packet, TS_PACKET_SIZE);
     }
 }
 
@@ -364,7 +360,7 @@ void MpegTsWriter::writeTsPacket(const uint8_t* data, size_t size, uint16_t pid,
     size_t copy = std::min(size, MAX_PAYLOAD_SIZE);
     memcpy(packet + 4, data, copy);
 
-    file_.write(reinterpret_cast<const char*>(packet), TS_PACKET_SIZE);
+    mediaWrite(packet, TS_PACKET_SIZE);
 }
 
 void MpegTsWriter::crc32(const uint8_t* data, size_t len, uint8_t out[4]) {
@@ -383,4 +379,24 @@ void MpegTsWriter::crc32(const uint8_t* data, size_t len, uint8_t out[4]) {
     out[1] = (crc >> 16) & 0xFF;
     out[2] = (crc >> 8) & 0xFF;
     out[3] = crc & 0xFF;
+}
+
+bool MpegTsWriter::mediaOpen(const std::string& filename) {
+    file_.open(filename, std::ios::binary | std::ios::trunc);
+    return file_.is_open();
+}
+
+void MpegTsWriter::mediaClose() {
+    if (file_.is_open()) {
+        file_.flush();
+        file_.close();
+    }
+}
+
+bool MpegTsWriter::mediaIsOpen() {
+    return file_.is_open();
+}
+
+void MpegTsWriter::mediaWrite(uint8_t* data, size_t len) {
+    file_.write(reinterpret_cast<const char*>(data), len);
 }

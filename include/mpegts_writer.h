@@ -31,6 +31,11 @@ private:
     void writeSection(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);
     void crc32(const uint8_t* data, size_t len, uint8_t out[4]);
 
+    bool mediaOpen(const std::string & filename);
+    void mediaClose();
+    bool mediaIsOpen();
+    void mediaWrite(uint8_t* data, size_t len);
+
     static const size_t TS_PACKET_SIZE = 188;
     static const size_t MAX_PAYLOAD_SIZE = 184;
     static const uint16_t PAT_PID = 0x0000;
