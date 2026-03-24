@@ -31,7 +31,7 @@ bool VideoPipeline::start(const Config& config) {
     detectQueue_.setBlocking(false);
     osdQueue_.setBlocking(false);
     h264Queue_.setBlocking(false);
-    mp4Queue_.setBlocking(false);
+    recordQueue_.setBlocking(false);
 
     if (!initCapture()) {
         return false;
@@ -55,8 +55,8 @@ bool VideoPipeline::start(const Config& config) {
     if (!initStream()) {
         return false;
     }
-    if (config.enableMp4Record) {
-        initMp4Record();
+    if (config_.enableRecord) {
+        initRecord();
     }
 
     running_ = true;
@@ -131,14 +131,16 @@ bool VideoPipeline::initStream() {
     return true;
 }
 
-void VideoPipeline::initMp4Record() {
-    mp4Writer_ = std::make_unique<Mp4Writer>();
-    if (!mp4Writer_->init(config_.mp4Filename, config_.width, config_.height,
+void VideoPipeline::initRecord() {
+    writer_ = VideoWriterFactory::create(config_.recordFormat);
+    std::string filename = config_.recordFilename + ((config_.recordFormat == WriterFormat::MP4) ? ".mp4" : ".ts");
+    if (!writer_->init(filename, config_.width, config_.height,
                           config_.fps, encoder_->getSPS(), encoder_->getPPS())) {
-        std::cerr << "Failed to initialize MP4 writer" << std::endl;
-        mp4Writer_.reset();
+        std::cerr << "Failed to initialize video writer" << std::endl;
+        writer_.reset();
     } else {
-        std::cout << "MP4 recording enabled: " << config_.mp4Filename << std::endl;
+        std::string fmt = (config_.recordFormat == WriterFormat::MPEGTS) ? "MPEG-TS" : "MP4";
+        std::cout << fmt << " recording enabled: " << filename << std::endl;
     }
 }
 
@@ -152,8 +154,8 @@ void VideoPipeline::startThreads() {
         osdThread_ = std::thread(&VideoPipeline::osdLoop, this);
     }
     encodeThread_ = std::thread(&VideoPipeline::encodeLoop, this);
-    if (config_.enableMp4Record && mp4Writer_) {
-        mp4RecordThread_ = std::thread(&VideoPipeline::mp4RecordLoop, this);
+    if (config_.enableRecord && writer_) {
+        recordThread_ = std::thread(&VideoPipeline::recordLoop, this);
     }
 }
 
@@ -173,14 +175,14 @@ void VideoPipeline::stopThreads() {
     detectQueue_.setBlocking(false);
     osdQueue_.setBlocking(false);
     h264Queue_.setBlocking(false);
-    mp4Queue_.setBlocking(false);
+    recordQueue_.setBlocking(false);
 
-    if (captureThread_.joinable())     captureThread_.join();
+    if (captureThread_.joinable())    captureThread_.join();
     if (convertThread_.joinable())    convertThread_.join();
     if (detectThread_.joinable())     detectThread_.join();
     if (osdThread_.joinable())        osdThread_.join();
-    if (encodeThread_.joinable())      encodeThread_.join();
-    if (mp4RecordThread_.joinable())   mp4RecordThread_.join();
+    if (encodeThread_.joinable())     encodeThread_.join();
+    if (recordThread_.joinable())     recordThread_.join();
 }
 
 void VideoPipeline::releaseResources() {
@@ -196,9 +198,9 @@ void VideoPipeline::releaseResources() {
     if (rtspServer_) {
         rtspServer_->stop();
     }
-    if (mp4Writer_) {
-        mp4Writer_->close();
-        mp4Writer_.reset();
+    if (writer_) {
+        writer_->close();
+        writer_.reset();
     }
 }
 
@@ -425,8 +427,8 @@ void VideoPipeline::encodeLoop() {
                 encodeDropCounter_++;
             }
 
-            if (config_.enableMp4Record && mp4Writer_) {
-              mp4Queue_.tryPush(H264Encoder::EncodedFrame(nal));
+            if (config_.enableRecord && writer_) {
+              recordQueue_.tryPush(H264Encoder::EncodedFrame(nal));
             }
 
             h264Queue_.tryPush(std::move(nal));
@@ -437,18 +439,18 @@ void VideoPipeline::encodeLoop() {
     std::cout << "Encode thread stopped" << std::endl;
 }
 
-void VideoPipeline::mp4RecordLoop() {
+void VideoPipeline::recordLoop() {
     std::cout << "MP4 record thread started" << std::endl;
 
     while (running_) {
         H264Encoder::EncodedFrame frame;
 
-        if (!mp4Queue_.pop(frame, kPopTimeoutMs)) {
+        if (!recordQueue_.pop(frame, kPopTimeoutMs)) {
             continue;
         }
 
-        if (mp4Writer_ && mp4Writer_->isRecording()) {
-            mp4Writer_->writeFrame(frame);
+        if (writer_ && writer_->isRecording()) {
+            writer_->writeFrame(frame);
         }
     }
 

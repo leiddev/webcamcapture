@@ -11,20 +11,22 @@
 
 #include "h264_encoder.h"
 
-class Mp4Writer {
+#include "video_writer.h"
+
+class Mp4Writer : public VideoWriter {
 public:
     Mp4Writer();
     ~Mp4Writer();
 
     bool init(const std::string& filename, int width, int height, int fps,
-              const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps);
-    void close();
+              const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) override;
+    void close() override;
 
-    void writeFrame(const H264Encoder::EncodedFrame& frame);
-    void setRecording(bool recording);
-    bool isRecording() const { return recording_; }
+    void writeFrame(const H264Encoder::EncodedFrame& frame) override;
+    void setRecording(bool recording) override;
+    bool isRecording() const override { return recording_; }
 
-    bool isOpened() const { return mp4File_ != nullptr; }
+    bool isOpened() const override { return mp4File_ != nullptr; }
 
 private:
     void* mp4File_;

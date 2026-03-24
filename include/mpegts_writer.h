@@ -1,0 +1,52 @@
+#ifndef MPEGTS_WRITER_H
+#define MPEGTS_WRITER_H
+
+#include <string>
+#include <vector>
+#include <fstream>
+#include <mutex>
+#include <cstdint>
+#include <cstddef>
+
+#include "video_writer.h"
+
+class MpegTsWriter : public VideoWriter {
+public:
+    MpegTsWriter();
+    ~MpegTsWriter() override;
+
+    bool init(const std::string& filename, int width, int height, int fps,
+              const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) override;
+    void close() override;
+    void writeFrame(const H264Encoder::EncodedFrame& frame) override;
+    void setRecording(bool recording) override;
+    bool isRecording() const override { return recording_; }
+    bool isOpened() const override { return file_.is_open(); }
+
+private:
+    void writeTsPacket(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);
+    void writePesPacket(const uint8_t* nalData, size_t nalSize, int64_t pts, int64_t dts, bool keyframe);
+    void writePat();
+    void writePmt();
+    void writeSection(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);
+    void crc32(const uint8_t* data, size_t len, uint8_t out[4]);
+
+    static const size_t TS_PACKET_SIZE = 188;
+    static const size_t MAX_PAYLOAD_SIZE = 184;
+    static const uint16_t PAT_PID = 0x0000;
+    static const uint16_t PMT_PID = 0x1000;
+    static const uint16_t VIDEO_PID = 0x1001;
+
+    std::ofstream file_;
+    int width_ = 0;
+    int height_ = 0;
+    int fps_ = 0;
+    bool recording_ = false;
+    bool initialized_ = false;
+    uint16_t continuityCounter_[8192] = {};
+    int64_t videoPtsOffset_ = 0;
+
+    std::mutex mutex_;
+};
+
+#endif // MPEGTS_WRITER_H

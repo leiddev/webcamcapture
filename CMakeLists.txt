@@ -48,6 +48,8 @@ add_library(pipeline STATIC
     src/pipeline.cpp
     src/face_detector.cpp
     src/mp4_writer.cpp
+    src/mpegts_writer.cpp
+    src/video_writer_factory.cpp
 )
 
 # for libfacedetection

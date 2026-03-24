@@ -117,7 +117,8 @@ void printUsage(const char* programName) {
     std::cout << "  --bitrate <bps>    Video bitrate (default: 2000000)" << std::endl;
     std::cout << "  --no-osd           Disable OSD overlay (default: enabled)" << std::endl;
     std::cout << "  --detect           Enable face detection (default: disabled)" << std::endl;
-    std::cout << "  --record [file]    Enable MP4 recording (optional filename)" << std::endl;
+    std::cout << "  --record [file]    Enable recording (optional filename)" << std::endl;
+    std::cout << "  --format <fmt>     Recording format: mp4 or ts (default: mp4)" << std::endl;
     std::cout << "  --help             Show this help" << std::endl;
     std::cout << std::endl;
     std::cout << "Default mode: RTSP streaming mode" << std::endl;
@@ -274,8 +275,9 @@ int main(int argc, char* argv[]) {
     int port = 8554;
     bool enableOsd = true;
     bool enableDetect = false;
-    bool enableMp4Record = false;
-    std::string mp4Filename = "output.mp4";
+    bool enableRecord = false;
+    WriterFormat recordFormat = WriterFormat::MP4;
+    std::string recordFilename = "output.mp4";
 #ifdef _WIN32
     CaptureBackend backend = CaptureBackend::DIRECTSHOW;
 #else
@@ -307,12 +309,21 @@ int main(int argc, char* argv[]) {
             enableOsd = false;
         } else if (arg == "--detect") {
             enableDetect = true;
-        } else if (arg == "--record") {
-            enableMp4Record = true;
+        }
+        else if (arg == "--record") {
+            enableRecord = true;
             if (i + 1 < argc && argv[i + 1][0] != '-') {
-                mp4Filename = argv[++i];
+                recordFilename = argv[++i];
+            }
+            else {
+                recordFilename = "record_" + generateTimestamp();
+            }
+        } else if (arg == "--format" && i + 1 < argc) {
+            std::string fmt = argv[++i];
+            if (fmt == "ts" || fmt == "mpegts") {
+                recordFormat = WriterFormat::MPEGTS;
             } else {
-                mp4Filename = "record_" + generateTimestamp() + ".mp4";
+                recordFormat = WriterFormat::MP4;
             }
         } else if (arg == "--vfw") {
 #ifdef _WIN32
@@ -333,8 +344,9 @@ int main(int argc, char* argv[]) {
         config.rtspPort = port;
         config.enableOsd = enableOsd;
         config.enableDetect = enableDetect;
-        config.enableMp4Record = enableMp4Record;
-        config.mp4Filename = mp4Filename;
+        config.enableRecord = enableRecord;
+        config.recordFormat = recordFormat;
+        config.recordFilename = recordFilename;
         return runRtspMode(config) ? 0 : -1;
     } else {
         WebcamConfig config;

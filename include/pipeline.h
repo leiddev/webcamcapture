@@ -16,7 +16,7 @@
 #include "rtsp_server.h"
 #include "osd_renderer.h"
 #include "face_detector.h"
-#include "mp4_writer.h"
+#include "video_writer_factory.h"
 
 using YuvFrameQueue  = FrameQueue<std::vector<uint8_t>>;
 using H264FrameQueue = FrameQueue<H264Encoder::EncodedFrame>;
@@ -34,8 +34,9 @@ public:
         int rtspPort = 8554;
         bool enableOsd = false;
         bool enableDetect = false;
-        bool enableMp4Record = false;
-        std::string mp4Filename;
+        bool enableRecord = false;
+        WriterFormat recordFormat = WriterFormat::MP4;
+        std::string recordFilename;
         std::string fontPath;
         int fontSize = 24;
         std::string osdTextFormat;
@@ -93,7 +94,7 @@ private:
     bool initOsd();
     bool initEncoder();
     bool initStream();
-    void initMp4Record();
+    void initRecord();
 
     void startThreads();
     void stopThreads();
@@ -104,7 +105,7 @@ private:
     void detectLoop();
     void osdLoop();
     void encodeLoop();
-    void mp4RecordLoop();
+    void recordLoop();
 
     std::unique_ptr<WebcamCapture> webcam_;
     std::unique_ptr<YuvConverter> converter_;
@@ -112,14 +113,14 @@ private:
     std::unique_ptr<FaceDetector> faceDetector_;
     std::unique_ptr<H264Encoder> encoder_;
     std::unique_ptr<RtspServer> rtspServer_;
-    std::unique_ptr<Mp4Writer> mp4Writer_;
+    std::unique_ptr<VideoWriter> writer_;
 
     FrameQueue<WebcamFrame> captureQueue_{ 10 };
     YuvFrameQueue  convertQueue_{ 10 };
     YuvFrameQueue  detectQueue_{ 10 };
     YuvFrameQueue  osdQueue_{ 10 };
     H264FrameQueue h264Queue_{ 30 };
-    H264FrameQueue mp4Queue_{ 30 };
+    H264FrameQueue recordQueue_{ 30 };
 
     std::vector<FaceRectangle> currentFaces_;
     std::mutex facesMutex_;
@@ -129,7 +130,7 @@ private:
     std::thread detectThread_;
     std::thread osdThread_;
     std::thread encodeThread_;
-    std::thread mp4RecordThread_;
+    std::thread recordThread_;
 
     std::atomic<bool> running_;
 

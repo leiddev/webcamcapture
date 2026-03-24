@@ -1,3 +1,4 @@
+#include "video_writer.h"
 #include "mp4_writer.h"
 #include "mp4v2/mp4v2.h"
 
