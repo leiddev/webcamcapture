@@ -277,7 +277,7 @@ int main(int argc, char* argv[]) {
     bool enableDetect = false;
     bool enableRecord = false;
     WriterFormat recordFormat = WriterFormat::MP4;
-    std::string recordFilename = "output.mp4";
+    std::string recordFilename = "output";
 #ifdef _WIN32
     CaptureBackend backend = CaptureBackend::DIRECTSHOW;
 #else

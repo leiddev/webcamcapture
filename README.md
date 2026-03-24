@@ -9,7 +9,7 @@ A cross-platform webcam capture application with real-time video processing pipe
 - **H.264 encoding** - Hardware-accelerated video encoding using x264
 - **YUV color space conversion** - Fast I420 conversion using libyuv
 - **RTSP streaming** - Built-in RTSP server for live video streaming
-- **MP4 recording** - Save video stream to MP4 file (with mp4v2)
+- **MP4/MPEG-TS recording** - Save video stream to MP4 or MPEG-TS file (with mp4v2)
 - **Multi-threaded pipeline** - Optimized processing with separate capture, conversion, and encoding threads
 - **Zero-copy mode** - Optional zero-copy memory optimization for better performance
 - **No OpenCV dependency** - Lightweight implementation using native APIs
@@ -106,7 +106,8 @@ Common options:
 - `--bitrate <bps>` - Video bitrate (default: 2000000, ~2 Mbps)
 - `--no-osd` - **Disable OSD overlay** (default: enabled)
 - `--detect` - **Enable face detection** with bounding box overlay (default: disabled)
-- `--record [file]` - **Enable MP4 recording**, optional specify output filename (default: record_<timestamp>.mp4)
+- `--record [file]` - **Enable recording**, optional specify output filename (default: record_<timestamp>.<format>)
+- `--format <fmt>` - Recording format: `mp4` or `ts` (default: mp4)
 - `--help` - Show help
 
 Examples:
@@ -119,7 +120,10 @@ webcam_capture
 webcam_capture --rtsp --width 1280 --height 720 --fps 30 --no-osd
 
 # RTSP mode with MP4 recording
-webcam_capture --rtsp --record output.mp4
+webcam_capture --rtsp --record output
+
+# RTSP mode with MPEG-TS recording
+webcam_capture --rtsp --record output --format ts
 
 # JPEG capture mode
 webcam_capture --jpeg
@@ -154,9 +158,9 @@ H.264 Encoder
     ↓
 FrameQueue
     ↓
-RTSP Server ←→ MP4 Writer (parallel)
-    ↓        ↓
-Network    MP4 File
+RTSP Server ←→ Video Writer (parallel)
+    ↓              ↓
+Network       MP4/TS File
 ```
 
 ## DirectShow Backend (Windows)
