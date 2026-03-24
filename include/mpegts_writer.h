@@ -50,6 +50,7 @@ private:
     bool initialized_ = false;
     uint16_t continuityCounter_[8192] = {};
     int64_t videoPtsOffset_ = 0;
+    int framesSincePatPmt_ = 0;  // frames elapsed since last PAT/PMT write
 
     std::mutex mutex_;
 };

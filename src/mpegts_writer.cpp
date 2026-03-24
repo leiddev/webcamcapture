@@ -11,7 +11,8 @@ const uint16_t MpegTsWriter::VIDEO_PID;
 
 MpegTsWriter::MpegTsWriter()
     : width_(0), height_(0), fps_(0),
-      recording_(false), initialized_(false), videoPtsOffset_(0) {
+      recording_(false), initialized_(false), videoPtsOffset_(0),
+      framesSincePatPmt_(0) {
     memset(continuityCounter_, 0, sizeof(continuityCounter_));
 }
 
@@ -97,6 +98,20 @@ void MpegTsWriter::writeFrame(const H264Encoder::EncodedFrame& frame) {
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
+
+    // Repeat PAT/PMT periodically to aid seeking and mid-stream entry.
+    // Re-inject before every keyframe so a player can quickly lock on to PSI.
+    // Otherwise, inject roughly once per second (fps_ frames).
+    const int interval = fps_ > 0 ? fps_ : 25;
+    bool shouldRepeatPatPmt = (frame.keyframe || (framesSincePatPmt_ >= interval));
+    if (shouldRepeatPatPmt) {
+        writePat();
+        writePmt();
+        framesSincePatPmt_ = 0;
+    } else {
+        ++framesSincePatPmt_;
+    }
+
     writePesPacket(data + offset, nalSize, frame.pts, frame.dts, frame.keyframe);
 }
 
@@ -273,30 +288,80 @@ void MpegTsWriter::writePesPacket(const uint8_t* nalData, size_t nalSize,
     // Flat PES data: header(14) + NAL data
     size_t totalLen = 14 + nalSize;
 
-    // Split across 188-byte TS packets
-    size_t pesOffset = 0;   // 
-    size_t nalOffset = 0;   // 
+    // --- PCR computation (27MHz) ---
+    // PCR_base (33 bits) = pts90k * 300  (27MHz / 90kHz = 300)
+    // PCR_ext  (9 bits)  = 0
+    int64_t pcr27m = pts90k * 300LL;
+    uint64_t pcrBase = (pcr27m / 300LL) & 0x1FFFFFFFFLL;  // 33-bit PCR_base
+    uint8_t pcrExt = static_cast<uint8_t>(pcr27m % 300LL); // 9-bit PCR_ext
+
+    // PCR encoding into 6 bytes (ISO 13818-1):
+    //   byte[0] = (PCR_base >> 25) & 0xFF
+    //   byte[1] = (PCR_base >> 17) & 0xFF
+    //   byte[2] = (PCR_base >>  9) & 0xFF
+    //   byte[3] = ((PCR_base & 0x1F8) >> 1) | ((PCR_ext >> 8) & 0x01)
+    //   byte[4] = PCR_ext & 0xFF
+    //   byte[5] = 0xFF (or reserved)
+    uint8_t pcrBytes[6];
+    pcrBytes[0] = (pcrBase >> 25) & 0xFF;
+    pcrBytes[1] = (pcrBase >> 17) & 0xFF;
+    pcrBytes[2] = (pcrBase >>  9) & 0xFF;
+    pcrBytes[3] = static_cast<uint8_t>(((pcrBase & 0x1F8) >> 1) | ((static_cast<uint16_t>(pcrExt) >> 8) & 0x01));
+    pcrBytes[4] = pcrExt & 0xFF;
+    pcrBytes[5] = 0xFF;  // reserved
+
+    // --- Decide whether this PES first packet needs PCR ---
+    // Always inject PCR on keyframes; also every ~10 frames to keep PCR interval short.
+    // Use a static counter to approximate time-based injection without a wall-clock timer.
+    static int64_t pcrFrameCounter = 0;
+    bool needPcr = keyframe || ((++pcrFrameCounter % 10) == 0);
+
+    // --- Split across 188-byte TS packets ---
+    size_t pesOffset = 0;
+    size_t nalOffset = 0;
     while (pesOffset < 14 || nalOffset < nalSize) {
         bool first = (pesOffset == 0 && nalOffset == 0);
 
-        // Compute adaptation field to fill packet to exactly 188 bytes
-        // AFC padding is only used on the first packet when payload doesn't fill it
-        size_t hdrBytes = 4;  // TS header
-        size_t afcLen = 0;    // adaptation field length (0 = no adaptation)
-        uint8_t afc = 0x10;   // payload only (default for continuation/filled packets)
+        // --- Adaptation field logic ---
+        // Adaptation field structure (when needed):
+        //   adaptation_field_length (1 byte)
+        //   if length > 0:
+        //     flags (1 byte): bit0=PCRF, bit1=OPCRF, bit2=SpliceCountdown, ...
+        //     optional fields based on flags (PCR = 6 bytes when PCRF=1)
+        //     stuffing bytes (0xFF) to fill remainder
+        size_t hdrBytes = 4;     // TS header fixed at 4 bytes
+        size_t afcLen = 0;       // adaptation field total bytes (including length byte itself)
+        uint8_t afc = 0x10;      // payload only
 
         if (first) {
+            // Determine what we need in the adaptation field
             size_t payloadNeeded = totalLen;
-            if (payloadNeeded < MAX_PAYLOAD_SIZE) {
-                // Need adaptation bytes to pad up to 188 bytes
-                afcLen = static_cast<uint8_t>(MAX_PAYLOAD_SIZE - payloadNeeded);
+            size_t payloadAvail = MAX_PAYLOAD_SIZE;  // 184 bytes for payload
+
+            // Adaptation field overhead: length byte + flags byte + optional fields
+            size_t afcOverhead = 2;  // always 1 byte length + 1 byte flags
+
+            size_t totalNeeded = 4 + afcOverhead + payloadNeeded;  // TS header + AFC + payload
+
+            if (totalNeeded < TS_PACKET_SIZE) {
+                // Need padding to reach 188 bytes
+                size_t paddingBytes = TS_PACKET_SIZE - totalNeeded;
+                size_t pcrBytesNeeded = needPcr ? 6 : 0;
+                afcLen = afcOverhead + pcrBytesNeeded + paddingBytes;
                 afc = 0x30;  // adaptation_field + payload
-                hdrBytes += 1 + afcLen;  // +1 for adaptation_field_length byte itself
+                hdrBytes += afcLen;
+            } else if (needPcr) {
+                // No padding needed, but still need space for PCR
+                size_t pcrBytesNeeded = 6;
+                afcLen = afcOverhead + pcrBytesNeeded;
+                afc = 0x30;  // adaptation_field + payload
+                hdrBytes += afcLen;
             }
+            // else: payload fills the packet, no adaptation needed
         }
 
         uint8_t packet[TS_PACKET_SIZE];
-        memset(packet, 0xFF, TS_PACKET_SIZE);  // fill unused with 0xFF
+        memset(packet, 0xFF, TS_PACKET_SIZE);
 
         // TS header
         packet[0] = 0x47;
@@ -307,17 +372,33 @@ void MpegTsWriter::writePesPacket(const uint8_t* nalData, size_t nalSize,
 
         size_t payloadStart = hdrBytes;
 
-        // Adaptation field (padding on first packet only)
+        // Build adaptation field
         if (afcLen > 0) {
-            packet[4] = static_cast<uint8_t>(afcLen);
-            memset(packet + 5, 0xFF, afcLen);
-            payloadStart = 4 + 1 + afcLen;
+            packet[4] = static_cast<uint8_t>(afcLen - 1);  // afcLen includes the length byte itself
+            size_t afcDataPos = 5;
+
+            // flags byte
+            uint8_t flags = needPcr ? 0x10 : 0x00;  // bit4 = PCR_flag
+            packet[afcDataPos++] = flags;
+
+            // PCR
+            if (needPcr) {
+                memcpy(packet + afcDataPos, pcrBytes, 6);
+                afcDataPos += 6;
+            }
+
+            // Stuffing: fill remaining adaptation bytes with 0xFF
+            if (afcDataPos < 4 + afcLen) {
+                memset(packet + afcDataPos, 0xFF, 4 + afcLen - afcDataPos);
+            }
+
+            payloadStart = 4 + afcLen;
         }
 
         size_t payloadSpace = TS_PACKET_SIZE - payloadStart;
         size_t written = 0;
-    
-        // 
+
+        // Copy PES header
         if (pesOffset < 14) {
             size_t hdrLeft = 14 - pesOffset;
             size_t hdrCopy = std::min(hdrLeft, payloadSpace);
@@ -325,8 +406,8 @@ void MpegTsWriter::writePesPacket(const uint8_t* nalData, size_t nalSize,
             pesOffset += hdrCopy;
             written += hdrCopy;
         }
-    
-        // 
+
+        // Copy NAL data
         if (nalOffset < nalSize && written < payloadSpace) {
             size_t nalLeft = nalSize - nalOffset;
             size_t nalCopy = std::min(nalLeft, payloadSpace - written);
