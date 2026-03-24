@@ -47,9 +47,8 @@ bool H264Encoder::init(int width, int height, int fps, int bitrate) {
     param_.i_keyint_min = fps * 2;
     param_.i_frame_total = 0;
 
-    // Output AVCC format (with 4-byte length prefix) for DiscreteFramer.
-    // Each NAL will be extracted individually without start codes.
-    param_.b_annexb = 0;
+    // Place start codes (4 bytes) before NAL units
+    param_.b_annexb = 1;
 
     param_.i_bframe = 0;
     param_.b_open_gop = 0;

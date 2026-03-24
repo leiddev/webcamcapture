@@ -65,7 +65,7 @@ void MpegTsWriter::writeFrame(const H264Encoder::EncodedFrame& frame) {
         return;
     }
 
-    if (frame.data == nullptr || frame.size == 0) {
+    if (frame.data == nullptr || frame.size < 4) {
         return;
     }
 
@@ -73,31 +73,23 @@ void MpegTsWriter::writeFrame(const H264Encoder::EncodedFrame& frame) {
     size_t size = frame.size;
     size_t offset = 0;
 
-    // Check for 4-byte big-endian length prefix (used by some encoders)
-    if (size >= 4) {
-        uint32_t lenField = (static_cast<uint32_t>(data[0]) << 24) |
-                            (static_cast<uint32_t>(data[1]) << 16) |
-                            (static_cast<uint32_t>(data[2]) << 8) |
-                            static_cast<uint32_t>(data[3]);
-        if (size - 4 == static_cast<size_t>(lenField)) {
-            offset = 4;  // skip length prefix, MPEG-TS does not use it
-        }
+    // Check for 4-byte start code 0x00 0x00 0x00 0x01 or 0x00 0x00 0x01 prefix (needed by MPEG-TS)
+    uint32_t lenField = (static_cast<uint32_t>(data[0]) << 24) |
+        (static_cast<uint32_t>(data[1]) << 16) |
+        (static_cast<uint32_t>(data[2]) << 8) |
+        static_cast<uint32_t>(data[3]);
+    if ((0x00000001 == lenField) || (0x00000100 == (lenField & 0xffffff00))) {
+        // 4 or 3 bytes length prefix, MPEG-TS need this.
+    } else if (size - 4 == lenField) { // first 4 bytes are length prefix (big-endian), followed by NAL data.
+        // Just replace the the NALU size with start code 0x00 0x00 0x00 0x01.
+        data[0] = 0x00;
+        data[1] = 0x00;
+        data[2] = 0x00;
+        data[3] = 0x01;
+    } else {
+        std::cerr << "MpegTsWriter: Length field or start code not found! pts: " << frame.pts << std::endl;
+        return;
     }
-
-    // Skip start code 0x00 0x00 0x00 0x01 or 0x00 0x00 0x01
-    if (size >= 4 + offset && data[offset] == 0x00 && data[offset + 1] == 0x00 &&
-        data[offset + 2] == 0x00 && data[offset + 3] == 0x01) {
-        offset += 4;
-    } else if (size >= 3 + offset && data[offset] == 0x00 && data[offset + 1] == 0x00 &&
-               data[offset + 2] == 0x01) {
-        offset += 3;
-    }
-
-    data[0] = 0;
-    data[1] = 0;
-    data[2] = 0;
-    data[3] = 1;
-    offset = 0;
 
     size_t nalSize = size - offset;
     if (nalSize == 0) {

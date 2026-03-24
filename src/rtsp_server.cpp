@@ -71,15 +71,24 @@ void H264FramedSource::deliverFrame() {
     }
 
     unsigned frameSize = static_cast<unsigned>(currentFrame_.size);
-    // first 4 bytes maybe length prefix (big-endian), followed by NAL data.
-    const unsigned frameSize_field = (currentFrame_.data[0] << 24) | (currentFrame_.data[1] << 16) |
+    // Check for 4-byte big-endian length prefix (used by some encoders)
+    const unsigned lenField = (currentFrame_.data[0] << 24) | (currentFrame_.data[1] << 16) |
       (currentFrame_.data[2] << 8) | currentFrame_.data[3]; 
     unsigned data_offset = 0;
-    if (frameSize - 4 == frameSize_field) { // first 4 bytes are length prefix (big-endian), followed by NAL data.
+    if (frameSize - 4 == lenField) { // first 4 bytes are length prefix (big-endian), followed by NAL data.
         // skip length prefix, live555 not need this
         frameSize -= 4;
         data_offset = 4;
+    } else if ((0x00000001 == lenField)) { // first 4 bytes are start code 0x00 0x00 0x00 0x01 prefix
+        // skip start code prefix, live555 not need this
+        frameSize -= 4;
+        data_offset = 4;
+    } else if (0x00000100 == (lenField & 0xffffff00)) { // first 3 bytes are start code 0x00 0x00 0x01 prefix
+        // skip start code prefix, live555 not need this
+        frameSize -= 3;
+        data_offset = 3;
     }
+
     if (frameSize > fMaxSize) {
         fFrameSize = fMaxSize;
         fNumTruncatedBytes = frameSize - fMaxSize;

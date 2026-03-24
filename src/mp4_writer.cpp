@@ -54,7 +54,7 @@ bool Mp4Writer::init(const std::string& filename, int width, int height, int fps
         AVCProfileIndication,
         profile_compat,
         AVCLevelIndication,
-        3  // sampleLenFieldSizeMinusOne (4-byte length field)
+        2  // sampleLenFieldSizeMinusOne (3-byte length field)
     );
 
     if (videoTrack_ == MP4_INVALID_TRACK_ID) {
@@ -102,25 +102,41 @@ void Mp4Writer::writeFrame(const H264Encoder::EncodedFrame& frame) {
         return;
     }
 
-    if (frame.data == nullptr || frame.size == 0) {
+    if (frame.data == nullptr || frame.size < 4) {
         return;
     }
 
     // H.264 NAL units typically start with start code 0x00 0x00 0x00 0x01 or 0x00 0x00 0x01
-    // MP4 requires NAL unit content (without start code) prefixed with 4-byte length field
-    // MP4AddH264VideoTrack was configured with 3 as sampleLenFieldSizeMinusOne
+    // MP4 requires NAL unit content (without start code) prefixed with 3-byte length field
+    // MP4AddH264VideoTrack was configured with 2 as sampleLenFieldSizeMinusOne
     // So we can write NAL data directly, the library will add length field automatically
 
     // Find and skip start code
-    const uint8_t* data = frame.data;
+    uint8_t* data = frame.data;
     size_t size = frame.size;
     size_t offset = 0;
 
-    // Skip start code 0x00 0x00 0x00 0x01 or 0x00 0x00 0x01
-    if (size >= 4 && data[0] == 0x00 && data[1] == 0x00 && data[2] == 0x00 && data[3] == 0x01) {
-        offset = 4;
-    } else if (size >= 3 && data[0] == 0x00 && data[1] == 0x00 && data[2] == 0x01) {
-        offset = 3;
+    // Check for 4-byte big-endian length prefix (used by some encoders)
+    const unsigned lenField = (data[0] << 24) | (data[1] << 16) | (data[2] << 8) | data[3];
+    if (size - 4 == lenField) { // first 4 bytes are length prefix (big-endian), followed by NAL data.
+        // 4 bytes length prefix, mp4v2 need 3 bytes, drop first byte
+        offset = 1;
+    } else if ((0x00000001 == lenField)) { // first 4 bytes are start code 0x00 0x00 0x00 0x01 prefix
+        // Just replace the start code with size of the NALU(without 4 - byte start code) in big endian.
+        data[0] = static_cast<uint8_t>((size - 4) >> 24);
+        data[1] = static_cast<uint8_t>((size - 4) >> 16);
+        data[2] = static_cast<uint8_t>((size - 4) >> 8);
+        data[3] = static_cast<uint8_t>(size - 4);
+        offset = 1; // mp4v2 need 3 bytes, drop first byte
+    } else if (0x00000100 == (lenField & 0xffffff00)) { // first 3 bytes are start code 0x00 0x00 0x01 prefix
+        // Just replace the start code with size of the NALU(without 3 - byte start code) in big endian.
+        data[0] = static_cast<uint8_t>((size - 4) >> 16);
+        data[1] = static_cast<uint8_t>((size - 4) >> 8);
+        data[2] = static_cast<uint8_t>(size - 4);
+        offset = 0; // mp4v2 need this 3 bytes
+    } else {
+        std::cerr << "Mp4Writer: Length field or start code not found! pts: " << frame.pts << std::endl;
+        return;
     }
 
     size_t nalSize = size - offset;
