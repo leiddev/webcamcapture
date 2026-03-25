@@ -5,8 +5,6 @@
 #include <atomic>
 #include <memory>
 
-#include "mp4v2/mp4v2.h"
-
 class IStorageDevice {
 public:
     virtual ~IStorageDevice() = default;
@@ -30,7 +28,5 @@ public:
 protected:
     std::atomic<bool> isOpen_{false};
 };
-
-MP4IOCallbacks makeMp4Callbacks(IStorageDevice* dev);
 
 #endif  // STORAGE_DEVICE_H
