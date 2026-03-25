@@ -1,3 +1,27 @@
+/**
+ * @file storage_device.h
+ * @brief Abstract storage device interface
+ *
+ * Defines the IStorageDevice interface that provides a unified API for
+ * file I/O operations across different platforms. This abstraction allows
+ * upper layers to work with storage without knowing platform-specific details.
+ *
+ * The interface provides:
+ * - Basic file operations: open, close, isOpen
+ * - Synchronous I/O: read, write, seek, tell
+ * - Buffer management: flush, truncate
+ * - File size queries
+ *
+ * Platform implementations:
+ * - Win32StorageDevice: Windows platform using Win32 API
+ * - PosixStorageDevice: Unix/Linux platform using POSIX calls
+ *
+ * Usage pattern:
+ *     auto device = IStorageDevice::create("path/to/file");
+ *     device->open("file.bin", true);  // write mode
+ *     device->write(data, size);
+ *     device->close();
+ */
 #ifndef STORAGE_DEVICE_H
 #define STORAGE_DEVICE_H
 

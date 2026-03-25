@@ -1,13 +1,40 @@
+/**
+ * @file mpegts_writer.cpp
+ * @brief MPEG-TS (MPEG Transport Stream) file writer implementation
+ *
+ * This file implements the MpegTsWriter class for writing H.264/AVC video data
+ * into the MPEG-TS format. MPEG-TS is a container format widely used for
+ * digital broadcasting and streaming applications.
+ *
+ * Key features:
+ * - Writes standard 188-byte TS packets with proper sync bytes
+ * - Generates and periodically inserts PAT (Program Association Table) and
+ *   PMT (Program Map Table) for program structure
+ * - Encapsulates video ES (Elementary Stream) into PES (Packetized Elementary
+ *   Stream) packets with proper PTS/DTS timestamps
+ * - Supports variable resolution and frame rate configuration
+ *
+ * Transport Stream structure:
+ * - TS header (4 bytes): sync, transport error indicator, payload unit start,
+ *   transport priority, PID, scrambling control, adaptation field control,
+ *   continuity counter
+ * - PAT: Maps program numbers to PMT PIDs (PID = 0x0000)
+ * - PMT: Describes elementary streams for each program
+ * - Video PES: Contains encoded video access units with timing info
+ */
 #include "mpegts_writer.h"
 #include <iostream>
 #include <cstring>
 #include <algorithm>
 
-const size_t MpegTsWriter::TS_PACKET_SIZE;
-const size_t MpegTsWriter::MAX_PAYLOAD_SIZE;
-const uint16_t MpegTsWriter::PAT_PID;
-const uint16_t MpegTsWriter::PMT_PID;
-const uint16_t MpegTsWriter::VIDEO_PID;
+// MPEG-TS packet and payload constants
+const size_t MpegTsWriter::TS_PACKET_SIZE;         // Standard TS packet size (188 bytes)
+const size_t MpegTsWriter::MAX_PAYLOAD_SIZE;       // Maximum PES payload size
+// Program Association Table and Program Map Table PIDs
+const uint16_t MpegTsWriter::PAT_PID;              // PAT PID (always 0x0000)
+const uint16_t MpegTsWriter::PMT_PID;              // PMT PID (user-configurable)
+// Video elementary stream PID
+const uint16_t MpegTsWriter::VIDEO_PID;            // Video stream PID
 
 MpegTsWriter::MpegTsWriter()
     : width_(0), height_(0), fps_(0),

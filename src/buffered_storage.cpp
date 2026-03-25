@@ -1,3 +1,28 @@
+/**
+ * @file buffered_storage.cpp
+ * @brief Buffered storage device implementation
+ *
+ * Implements a buffered wrapper around IStorageDevice to improve write
+ * performance by reducing the number of actual I/O operations.
+ *
+ * Key concepts:
+ * - Write buffering: Accumulates data in an internal buffer before flushing
+ * - Batch writes: Groups multiple small writes into larger, more efficient I/O
+ * - Automatic flush: Ensures all buffered data is written on close or flush()
+ * - Thread-safe: Uses mutex to protect buffer operations
+ *
+ * Performance benefits:
+ * - Reduces system call overhead by batching writes
+ * - Minimizes disk seek operations
+ * - Default batch size: 512KB (suitable for video recording)
+ *
+ * Usage example:
+ *     auto device = std::make_unique<BufferedStorageDevice>(512 * 1024);
+ *     device->open("video.ts", true);
+ *     // Multiple small writes are buffered and batched
+ *     device->close();  // Flushes remaining buffer automatically
+ */
+
 #include "buffered_storage.h"
 
 #include <algorithm>

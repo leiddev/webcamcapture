@@ -1,3 +1,24 @@
+/**
+ * @file posix_storage.cpp
+ * @brief POSIX-compliant storage device implementation
+ *
+ * Implements IStorageDevice using POSIX file APIs for Unix/Linux systems.
+ * Provides portable file I/O across POSIX-compatible platforms.
+ *
+ * Features:
+ * - open()/close() system calls for file operations
+ * - read()/write() for synchronous I/O
+ * - lseek() for random access
+ * - ftruncate() for size modification
+ *
+ * File permissions:
+ * - Default: 0644 (owner: rw, group/others: r)
+ *
+ * Supported access modes:
+ * - Write-only: O_WRONLY | O_CREAT | O_TRUNC
+ * - Read-only: O_RDONLY
+ * - Read-write: O_RDWR | O_CREAT
+ */
 #ifdef __linux__
 
 #include "storage_device.h"

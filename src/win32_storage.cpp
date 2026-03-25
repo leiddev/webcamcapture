@@ -1,3 +1,21 @@
+/**
+ * @file win32_storage.cpp
+ * @brief Windows platform storage device implementation
+ *
+ * Implements IStorageDevice using Win32 API for file operations on Windows.
+ * This provides low-level file I/O with Windows-specific optimizations.
+ *
+ * Features:
+ * - CreateFile API for file open/close operations
+ * - Synchronous read/write with configurable access modes
+ * - FILE_SHARE_READ | FILE_SHARE_WRITE for sharing access
+ * - Native Windows file handles (HANDLE)
+ *
+ * Supported access modes:
+ * - Write-only: CREATE_ALWAYS, GENERIC_WRITE
+ * - Read-only: OPEN_EXISTING, GENERIC_READ
+ * - Read-write: CREATE_ALWAYS, GENERIC_READ | GENERIC_WRITE
+ */
 #ifdef _WIN32
 
 #include "storage_device.h"
