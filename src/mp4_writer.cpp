@@ -1,5 +1,6 @@
 #include "video_writer.h"
 #include "mp4_writer.h"
+#include "storage_device.h"
 #include "mp4v2/mp4v2.h"
 
 #include <iostream>
@@ -31,11 +32,24 @@ bool Mp4Writer::init(const std::string& filename, int width, int height, int fps
     timeScale_ = 90000;
     sampleDuration_ = timeScale_ / fps;
 
-    // Create MP4 file
-    mp4File_ = MP4Create(filename.c_str(), 0);
+    // Create storage device with buffered writes
+    storage_ = std::make_unique<BufferedStorageDevice>();
+    if (!storage_->open(filename.c_str(), true, false)) {
+        std::cerr << "Mp4Writer: Failed to open storage: " << filename << std::endl;
+        storage_.reset();
+        return false;
+    }
+
+    // Create MP4 file using callbacks
+    MP4IOCallbacks callbacks = makeMp4Callbacks(storage_.get());
+    mp4File_ = MP4CreateCallbacks(&callbacks, storage_.get(), 0);
     if (mp4File_ == MP4_INVALID_FILE_HANDLE) {
         std::cerr << "Mp4Writer: Failed to create MP4 file: " << filename << std::endl;
         mp4File_ = nullptr;
+        if (storage_) {
+            storage_->close();
+            storage_.reset();
+        }
         return false;
     }
 
@@ -61,6 +75,10 @@ bool Mp4Writer::init(const std::string& filename, int width, int height, int fps
         std::cerr << "Mp4Writer: Failed to add H.264 video track" << std::endl;
         MP4Close(mp4File_, 0);
         mp4File_ = nullptr;
+        if (storage_) {
+            storage_->close();
+            storage_.reset();
+        }
         return false;
     }
 
@@ -91,6 +109,11 @@ void Mp4Writer::close() {
     if (mp4File_ != nullptr && mp4File_ != MP4_INVALID_FILE_HANDLE) {
         MP4Close(mp4File_, 0);
         mp4File_ = nullptr;
+    }
+
+    if (storage_) {
+        storage_->close();
+        storage_.reset();
     }
 
     initialized_ = false;

@@ -1,6 +1,7 @@
 #ifndef MP4_WRITER_H
 #define MP4_WRITER_H
 
+#include <memory>
 #include <string>
 #include <atomic>
 #include <thread>
@@ -12,6 +13,7 @@
 #include "h264_encoder.h"
 
 #include "video_writer.h"
+#include "buffered_storage.h"
 
 class Mp4Writer : public VideoWriter {
 public:
@@ -42,6 +44,7 @@ private:
     bool initialized_;
 
     std::mutex mutex_;
+    std::unique_ptr<BufferedStorageDevice> storage_;
 };
 
 #endif // MP4_WRITER_H
