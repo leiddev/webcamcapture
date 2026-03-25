@@ -3,12 +3,13 @@
 
 #include <string>
 #include <vector>
-#include <fstream>
 #include <mutex>
 #include <cstdint>
 #include <cstddef>
+#include <memory>
 
 #include "video_writer.h"
+#include "buffered_storage.h"
 
 class MpegTsWriter : public VideoWriter {
 public:
@@ -21,7 +22,7 @@ public:
     void writeFrame(const H264Encoder::EncodedFrame& frame) override;
     void setRecording(bool recording) override;
     bool isRecording() const override { return recording_; }
-    bool isOpened() const override { return file_.is_open(); }
+    bool isOpened() const override { return storage_ && storage_->isOpen(); }
 
 private:
     void writeTsPacket(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);
@@ -31,10 +32,7 @@ private:
     void writeSection(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);
     void crc32(const uint8_t* data, size_t len, uint8_t out[4]);
 
-    bool mediaOpen(const std::string & filename);
-    void mediaClose();
-    bool mediaIsOpen();
-    void mediaWrite(uint8_t* data, size_t len);
+    void mediaWrite(const uint8_t* data, size_t len);
 
     static const size_t TS_PACKET_SIZE = 188;
     static const size_t MAX_PAYLOAD_SIZE = 184;
@@ -42,7 +40,7 @@ private:
     static const uint16_t PMT_PID = 0x1000;
     static const uint16_t VIDEO_PID = 0x1001;
 
-    std::ofstream file_;
+    std::unique_ptr<BufferedStorageDevice> storage_;
     int width_ = 0;
     int height_ = 0;
     int fps_ = 0;

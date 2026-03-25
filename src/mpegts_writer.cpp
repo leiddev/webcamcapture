@@ -27,8 +27,10 @@ bool MpegTsWriter::init(const std::string& filename, int width, int height, int 
         return false;
     }
 
-    if (!mediaOpen(filename)) {
-        std::cerr << "MpegTsWriter: Failed to open file: " << filename << std::endl;
+    storage_ = std::make_unique<BufferedStorageDevice>();
+    if (!storage_->open(filename.c_str(), true, false)) {
+        std::cerr << "MpegTsWriter: Failed to open storage: " << filename << std::endl;
+        storage_.reset();
         return false;
     }
 
@@ -55,14 +57,17 @@ void MpegTsWriter::close() {
 
     recording_ = false;
 
-    mediaClose();
+    if (storage_) {
+        storage_->close();
+        storage_.reset();
+    }
 
     initialized_ = false;
     std::cout << "MpegTsWriter: Closed" << std::endl;
 }
 
 void MpegTsWriter::writeFrame(const H264Encoder::EncodedFrame& frame) {
-    if (!initialized_ || !recording_ || !mediaIsOpen()) {
+    if (!initialized_ || !recording_ || !isOpened()) {
         return;
     }
 
@@ -454,22 +459,6 @@ void MpegTsWriter::crc32(const uint8_t* data, size_t len, uint8_t out[4]) {
     out[3] = crc & 0xFF;
 }
 
-bool MpegTsWriter::mediaOpen(const std::string& filename) {
-    file_.open(filename, std::ios::binary | std::ios::trunc);
-    return file_.is_open();
-}
-
-void MpegTsWriter::mediaClose() {
-    if (file_.is_open()) {
-        file_.flush();
-        file_.close();
-    }
-}
-
-bool MpegTsWriter::mediaIsOpen() {
-    return file_.is_open();
-}
-
-void MpegTsWriter::mediaWrite(uint8_t* data, size_t len) {
-    file_.write(reinterpret_cast<const char*>(data), len);
+void MpegTsWriter::mediaWrite(const uint8_t* data, size_t len) {
+    storage_->write(data, len);
 }
