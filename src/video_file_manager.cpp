@@ -166,6 +166,10 @@ void VideoFileManager::close() {
 }
 
 void VideoFileManager::closeCurrentFile() {
+    // Flush any buffered frames before closing
+    if (!frameBuffer_.empty()) {
+        flushBuffer();
+    }
     if (writer_) {
         writer_->close();
         std::cout << "VideoFileManager: Closed file: " << currentFilename_ << std::endl;
@@ -244,20 +248,49 @@ void VideoFileManager::writeFrame(const H264Encoder::EncodedFrame& frame) {
     }
 
     // Check if split is needed
-    bool needNewFile = false;
-    if (shouldSplitByTime() || shouldSplitBySize()) {
-        needNewFile = true;
-    }
+    bool needSplit = shouldSplitByTime() || shouldSplitBySize();
 
-    if (needNewFile) {
-        // Wait for next keyframe before splitting (smoother)
+    if (needSplit && !pendingSplit_.load(std::memory_order_acquire)) {
+        // First frame that triggers split condition
         if (frame.keyframe) {
+            // Immediately create new file
             if (!createNewFile()) {
                 std::cerr << "VideoFileManager: Failed to create new file" << std::endl;
                 return;
             }
         } else {
-            // Not a keyframe, postpone split, drop current frame
+            // Buffer this frame and wait for keyframe
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (frameBuffer_.size() < MAX_BUFFER_SIZE) {
+                frameBuffer_.push_back(frame);
+            }
+            pendingSplit_.store(true, std::memory_order_release);
+            return;
+        }
+    } else if (pendingSplit_.load(std::memory_order_acquire)) {
+        // Already in pending state, buffer frames until keyframe
+        if (frame.keyframe) {
+            // Keyframe arrived, flush buffer and create new file
+            flushBuffer();
+            if (!createNewFile()) {
+                std::cerr << "VideoFileManager: Failed to create new file" << std::endl;
+                return;
+            }
+            pendingSplit_.store(false, std::memory_order_release);
+        } else {
+            // Still waiting for keyframe, buffer the frame
+            std::lock_guard<std::mutex> lock(mutex_);
+            size_t bufferSize = frameBuffer_.size();
+            if (bufferSize >= MAX_BUFFER_SIZE) {
+                std::cerr << "VideoFileManager: Buffer full, dropping frame (buffered "
+                          << bufferSize << " frames)" << std::endl;
+                return;
+            }
+            if (bufferSize > MAX_BUFFER_SIZE * 3 / 4) {
+                std::cerr << "VideoFileManager: Warning - buffer filling up ("
+                          << bufferSize << "/" << MAX_BUFFER_SIZE << ")" << std::endl;
+            }
+            frameBuffer_.push_back(frame);
             return;
         }
     }
@@ -267,6 +300,19 @@ void VideoFileManager::writeFrame(const H264Encoder::EncodedFrame& frame) {
         writer_->writeFrame(frame);
         currentFileSize_ += frame.size;
     }
+}
+
+void VideoFileManager::flushBuffer() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    if (!writer_ || !writer_->isRecording()) {
+        frameBuffer_.clear();
+        return;
+    }
+    for (const auto& f : frameBuffer_) {
+        writer_->writeFrame(f);
+        currentFileSize_ += f.size;
+    }
+    frameBuffer_.clear();
 }
 
 bool VideoFileManager::isOpened() const {

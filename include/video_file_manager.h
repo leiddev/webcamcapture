@@ -87,6 +87,7 @@ private:
     void listRecordFiles(std::vector<std::pair<std::string, std::time_t>>& files) const;
     std::string getFileExtension() const;
     std::string joinPath(const std::string& a, const std::string& b) const;
+    void flushBuffer();
     
     Config config_;
     std::unique_ptr<VideoWriter> writer_;
@@ -104,7 +105,12 @@ private:
     std::chrono::steady_clock::time_point segmentStartTime_;
     int64_t currentFileSize_ = 0;
     int fileIndex_ = 0;
-    
+
+    // Frame buffering for split operation
+    std::atomic<bool> pendingSplit_{false};
+    std::vector<H264Encoder::EncodedFrame> frameBuffer_;
+    static constexpr size_t MAX_BUFFER_SIZE = 500;
+
     mutable std::mutex mutex_;
 };
 
