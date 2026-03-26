@@ -1,3 +1,51 @@
+
+/**
+ * @file video_file_manager.cpp
+ * @brief Video file manager implementation
+ *
+ * Manages video recording with automatic file segmentation, disk space
+ * management, and loop recording capabilities.
+ *
+ * Key features:
+ * - Automatic segment splitting by duration or file size
+ * - Frame buffering during split transitions to prevent frame loss
+ * - Disk space monitoring with configurable minimum free space
+ * - Loop recording mode with automatic oldest file deletion
+ * - Cross-platform support (Windows and POSIX)
+ *
+ * Split mechanism:
+ * - Waits for keyframe before creating new file to ensure smooth playback
+ * - Buffers non-keyframe frames during split condition (max 500 frames)
+ * - Flushes buffered frames to previous segment when keyframe arrives
+ *
+ * Loop recording:
+ * - Tracks total file count against configured maximum
+ * - Automatically deletes oldest files when limit is reached
+ * - Deletes files during recording to free space for current segment
+ *
+ * Thread safety:
+ * - Mutex-protected buffer operations
+ * - Atomic flags for split state management
+ *
+ * Usage example:
+ *     VideoFileManager::Config config;
+ *     config.format = WriterFormat::MP4;
+ *     config.basePath = "./recordings";
+ *     config.filenamePrefix = "camera";
+ *     config.segment.maxDurationSec = 300;
+ *     config.loop.enabled = true;
+ *     config.loop.maxTotalFiles = 100;
+ *
+ *     VideoFileManager manager(config);
+ *     manager.init("video", 1920, 1080, 30, sps, pps);
+ *     manager.setRecording(true);
+ *
+ *     // Write frames...
+ *     manager.writeFrame(frame);
+ *
+ *     manager.close();
+ */
+
 #include "video_file_manager.h"
 
 #include <iostream>
@@ -146,6 +194,7 @@ bool VideoFileManager::init(const std::string& filename, int width, int height, 
     if (config_.loop.enabled) {
         std::cout << "  Max total files: " << config_.loop.maxTotalFiles << std::endl;
     }
+    std::cout << "  Available space: " << getAvailableSpaceMB() << "MB" << std::endl;
 
     return true;
 }
