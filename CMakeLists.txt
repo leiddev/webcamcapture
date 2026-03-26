@@ -53,6 +53,7 @@ add_library(pipeline STATIC
     src/posix_storage.cpp
     src/win32_storage.cpp
     src/buffered_storage.cpp
+    src/video_file_manager.cpp
 )
 
 # for libfacedetection

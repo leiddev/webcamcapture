@@ -16,6 +16,7 @@
 #include "webcam_interface.h"
 #include "jpeg_helper.h"
 #include "pipeline.h"
+#include "video_file_manager.h"
 
 std::string generateTimestamp() {
     auto now = std::chrono::system_clock::now();
@@ -119,6 +120,11 @@ void printUsage(const char* programName) {
     std::cout << "  --detect           Enable face detection (default: disabled)" << std::endl;
     std::cout << "  --record [file]    Enable recording (optional filename)" << std::endl;
     std::cout << "  --format <fmt>     Recording format: mp4 or ts (default: mp4)" << std::endl;
+    std::cout << "  --segment-duration <sec>  Max duration per file (default: 300)" << std::endl;
+    std::cout << "  --segment-size <MB>      Max size per file in MB (default: 1024)" << std::endl;
+    std::cout << "  --max-files <num>        Max files in loop mode (default: 100)" << std::endl;
+    std::cout << "  --loop                  Enable loop overwrite mode" << std::endl;
+    std::cout << "  --min-disk-space <MB>    Min free disk space in MB (default: 500)" << std::endl;
     std::cout << "  --help             Show this help" << std::endl;
     std::cout << std::endl;
     std::cout << "Default mode: RTSP streaming mode" << std::endl;
@@ -277,7 +283,11 @@ int main(int argc, char* argv[]) {
     bool enableDetect = false;
     bool enableRecord = false;
     WriterFormat recordFormat = WriterFormat::MP4;
-    std::string recordFilename = "output";
+    std::string recordFilename;
+    bool enableFileManagement = false;
+    VideoFileManager::SegmentConfig segmentConfig;
+    VideoFileManager::DiskConfig diskConfig;
+    VideoFileManager::LoopConfig loopConfig;
 #ifdef _WIN32
     CaptureBackend backend = CaptureBackend::DIRECTSHOW;
 #else
@@ -315,9 +325,6 @@ int main(int argc, char* argv[]) {
             if (i + 1 < argc && argv[i + 1][0] != '-') {
                 recordFilename = argv[++i];
             }
-            else {
-                recordFilename = "record_" + generateTimestamp();
-            }
         } else if (arg == "--format" && i + 1 < argc) {
             std::string fmt = argv[++i];
             if (fmt == "ts" || fmt == "mpegts") {
@@ -325,10 +332,33 @@ int main(int argc, char* argv[]) {
             } else {
                 recordFormat = WriterFormat::MP4;
             }
+        } else if (arg == "--segment-duration" && i + 1 < argc) {
+            segmentConfig.maxDurationSec = std::stoi(argv[++i]);
+            enableFileManagement = true;
+        } else if (arg == "--segment-size" && i + 1 < argc) {
+            segmentConfig.maxFileSizeMB = std::stoi(argv[++i]);
+            enableFileManagement = true;
+        } else if (arg == "--max-files" && i + 1 < argc) {
+            loopConfig.maxTotalFiles = std::stoi(argv[++i]);
+            enableFileManagement = true;
+        } else if (arg == "--loop") {
+            loopConfig.enabled = true;
+            enableFileManagement = true;
+        } else if (arg == "--min-disk-space" && i + 1 < argc) {
+            diskConfig.minFreeSpaceMB = std::stoi(argv[++i]);
+            enableFileManagement = true;
         } else if (arg == "--vfw") {
 #ifdef _WIN32
             backend = CaptureBackend::VFW;
 #endif
+        }
+    }
+
+    if (recordFilename == "") {
+        if (enableFileManagement) {
+            recordFilename = "record";
+        } else {
+            recordFilename = "record_" + generateTimestamp();
         }
     }
 
@@ -347,6 +377,10 @@ int main(int argc, char* argv[]) {
         config.enableRecord = enableRecord;
         config.recordFormat = recordFormat;
         config.recordFilename = recordFilename;
+        config.enableFileManagement = enableFileManagement;
+        config.segmentConfig = segmentConfig;
+        config.diskConfig = diskConfig;
+        config.loopConfig = loopConfig;
         return runRtspMode(config) ? 0 : -1;
     } else {
         WebcamConfig config;

@@ -17,6 +17,7 @@
 #include "osd_renderer.h"
 #include "face_detector.h"
 #include "video_writer_factory.h"
+#include "video_file_manager.h"
 
 using YuvFrameQueue  = FrameQueue<std::vector<uint8_t>>;
 using H264FrameQueue = FrameQueue<H264Encoder::EncodedFrame>;
@@ -40,6 +41,12 @@ public:
         std::string fontPath;
         int fontSize = 24;
         std::string osdTextFormat;
+
+        // VideoFileManager configuration
+        bool enableFileManagement = false;
+        VideoFileManager::SegmentConfig segmentConfig;
+        VideoFileManager::DiskConfig diskConfig;
+        VideoFileManager::LoopConfig loopConfig;
     };
 
     struct Stats {

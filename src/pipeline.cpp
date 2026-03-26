@@ -132,15 +132,44 @@ bool VideoPipeline::initStream() {
 }
 
 void VideoPipeline::initRecord() {
-    writer_ = VideoWriterFactory::create(config_.recordFormat);
-    std::string filename = config_.recordFilename + ((config_.recordFormat == WriterFormat::MP4) ? ".mp4" : ".ts");
-    if (!writer_->init(filename, config_.width, config_.height,
-                          config_.fps, encoder_->getSPS(), encoder_->getPPS())) {
-        std::cerr << "Failed to initialize video writer" << std::endl;
-        writer_.reset();
-    } else {
-        std::string fmt = (config_.recordFormat == WriterFormat::MPEGTS) ? "MPEG-TS" : "MP4";
-        std::cout << fmt << " recording enabled: " << filename << std::endl;
+    if (config_.enableRecord) {
+        std::string filename = "AUTO file name";
+
+        if (config_.enableFileManagement) {
+            // Use VideoFileManager
+            VideoFileManager::Config managerConfig;
+            managerConfig.format = config_.recordFormat;
+            managerConfig.basePath = "./record";  // Use "record" directory
+            managerConfig.filenamePrefix = config_.recordFilename;
+            managerConfig.segment = config_.segmentConfig;
+            managerConfig.disk = config_.diskConfig;
+            managerConfig.loop = config_.loopConfig;
+            auto manager = std::make_unique<VideoFileManager>(managerConfig);
+
+            // Wrap VideoFileManager with adapter
+            writer_ = std::make_unique<VideoWriterAdapter>(std::move(manager));
+
+            if (!writer_->init(config_.recordFilename, config_.width, config_.height,
+                              config_.fps, encoder_->getSPS(), encoder_->getPPS())) {
+                std::cerr << "Failed to initialize VideoFileManager" << std::endl;
+                writer_.reset();
+            }
+        } else {
+            // Original logic: single file recording
+            writer_ = VideoWriterFactory::create(config_.recordFormat);
+            filename = config_.recordFilename + ((config_.recordFormat == WriterFormat::MP4) ? ".mp4" : ".ts");
+            if (!writer_->init(filename, config_.width, config_.height,
+                              config_.fps, encoder_->getSPS(), encoder_->getPPS())) {
+                std::cerr << "Failed to initialize video writer" << std::endl;
+                writer_.reset();
+            }
+        }
+
+        if (writer_) {
+            std::string mode = config_.enableFileManagement ? "managed" : "single";
+            std::string fmt = (config_.recordFormat == WriterFormat::MPEGTS) ? "MPEG-TS" : "MP4";
+            std::cout << fmt << " recording enabled (" << mode << "): " << filename << std::endl;
+        }
     }
 }
 
