@@ -1,3 +1,52 @@
+/**
+ * @file osd_renderer.cpp
+ * @brief OSD (On-Screen Display) renderer implementation
+ *
+ * Renders text, lines, and rectangles overlay on video frames using
+ * FreeType2 for font rendering and I420/YUV color space conversion.
+ *
+ * Key features:
+ * - UTF-8 text rendering with customizable font, size, and position
+ * - Line and rectangle drawing with variable line width
+ * - Auto color mode: intelligently chooses black or white text
+ *   based on background brightness (samples 8x8 grid)
+ * - Alpha blending with I420 video frames
+ * - Bounding box tracking for efficient overlay processing
+ *
+ * Rendering pipeline:
+ * 1. setText/setLine/setRect - queue OSD items
+ * 2. render() - rasterize to alpha buffer
+ * 3. overlayToI420() - blend onto I420 frame
+ * 4. clearTexts()/clearLines() - reset for next frame
+ *
+ * Color support:
+ * - OsdColor::White  - YUV (255, 128, 128)
+ * - OsdColor::Black  - YUV (16, 128, 128)
+ * - OsdColor::Red    - YUV (76, 84, 255)
+ * - OsdColor::Green  - YUV (149, 43, 21)
+ * - OsdColor::Blue   - YUV (29, 214, 107)
+ * - OsdColor::Yellow - YUV (210, 16, 107)
+ * - OsdColor::Auto   - auto-select based on background luminance
+ *
+ * Font discovery:
+ * - Windows: Checks simhei.ttf, arial.ttf, msyh.ttc in Fonts directory
+ * - Linux: Checks NotoSansCJK, DejaVuSans, LiberationSans, FreeSans
+ * - macOS: Checks Helvetica, PingFang
+ *
+ * Usage example:
+ *     OsdRenderer renderer;
+ *     renderer.init("path/to/font.ttf", 1920, 1080);
+ *
+ *     renderer.setText("Camera 1", 50, 50, OsdColor::White, 32);
+ *     renderer.setRect(40, 40, 200, 90, OsdColor::White, 2);
+ *
+ *     renderer.render();
+ *     renderer.overlayToI420(yuvData, 1920, 1080);
+ *
+ *     renderer.clearTexts();
+ *     renderer.clearLines();
+ */
+
 #include "osd_renderer.h"
 #include <ft2build.h>
 #include FT_FREETYPE_H
