@@ -109,8 +109,14 @@ void Mp4Writer::close() {
     recording_ = false;
 
     if (mp4File_ != nullptr && mp4File_ != MP4_INVALID_FILE_HANDLE) {
+        // Enter MOOV phase: flush body buffer and prepare for in-memory MOOV writes
+        storage_->enterMoovPhase();
+
         MP4Close(mp4File_, 0);
         mp4File_ = nullptr;
+
+        // MOOV data is fully buffered in memory; write it out in one sequential operation
+        storage_->exitMoovPhase();
     }
 
     if (storage_) {
