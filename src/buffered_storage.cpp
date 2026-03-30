@@ -86,13 +86,16 @@ int64_t BufferedStorageDevice::read(void* buf, int64_t size) {
     if (moovInProgress_) {
         int64_t pos = moovVirtualPos_;
         if (pos < moovStartPos_) {
-            // read body region: seek + read
+            // read body region: seek + read, then advance virtual position
             underlying_->seek(pos, SEEK_SET);
-            return underlying_->read(buf, size);
-        }
-        else {
-            // read MOOV region: out of moovBuffer
-            // return -1 for not data
+            int64_t n = underlying_->read(buf, size);
+            if (n > 0) {
+                moovVirtualPos_ += n;
+                underlyingPos_ += n;
+            }
+            return n;
+        } else {
+            // read MOOV region: data is in moovBuffer_, return -1
             return -1;
         }
     }
@@ -191,12 +194,16 @@ int64_t BufferedStorageDevice::seek(int64_t offset, int whence) {
         }
 
         // Target is in body region: flush MOOV data to disk first,
-        // then exit MOOV state and fall through to body seek.
+        // then fall through to body seek.
         if (moovBuffered_ > 0) {
             underlying_->seek(moovStartPos_, SEEK_SET);
-            underlying_->write(moovBuffer_.data(), static_cast<int64_t>(moovBuffered_));
+            int64_t written = underlying_->write(moovBuffer_.data(), static_cast<int64_t>(moovBuffered_));
+            if (written > 0) {
+                if ((whence == SEEK_CUR) || (whence == SEEK_END)) {
+                    offset = offset - written;
+                }
+            }
         }
-        //moovInProgress_ = false;
         moovBuffer_.clear();
         moovBuffered_ = 0;
         moovWritePos_ = 0;
@@ -308,6 +315,9 @@ bool BufferedStorageDevice::flushInternalNoLock() {
 
 void BufferedStorageDevice::enterMoovPhase() {
     std::lock_guard<std::mutex> lock(mutex_);
+    if (moovInProgress_) {
+        return;  // already in MOOV phase, no-op
+    }
     // Flush any remaining body buffer first, then derive moovStartPos_ from actual disk position
     if (buffered_ > 0) {
         flushInternalNoLock();
