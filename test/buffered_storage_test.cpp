@@ -13,6 +13,10 @@
  * 8. Truncate body region
  * 9. flush() during MOOV phase only flushes body buffer
  * 10. Read interface during MOOV phase lifecycle
+ * 11. SEEK_CUR / SEEK_END / negative seek during MOOV phase
+ * 12. Double-enter / double-exit MOOV edge cases
+ * 13. Read MOOV region when body is empty (edge case)
+ * 14. MOOV performance: many small writes with/without enter/exit API
  */
 
 #include "buffered_storage.h"
@@ -23,6 +27,7 @@
 #include <iostream>
 #include <iomanip>
 #include <sstream>
+#include <chrono>
 
 // ------------------------------
 // Test utilities
@@ -538,6 +543,217 @@ TEST(moov_read_interface) {
 }
 
 // ------------------------------
+// Test 11: SEEK_CUR / SEEK_END / negative offset during MOOV phase
+// ------------------------------
+TEST(moov_seek_modes) {
+    const char* path = "test_moov_seek_modes.bin";
+    remove_if_exists(path);
+    BufferedStorageDevice dev(256);
+
+    ASSERT_TRUE(dev.open(path, true, true));
+
+    // Body: 500 bytes
+    std::vector<uint8_t> body(500, 0xAA);
+    ASSERT_EQ(dev.write(body.data(), body.size()), body.size());
+    int64_t bodyEnd = dev.size();
+
+    dev.enterMoovPhase();
+
+    // Write MOOV data at bodyEnd
+    const char* moov = "MOOV_DATA_1234567";  // 17 bytes
+    ASSERT_EQ(dev.write(moov, strlen(moov)), strlen(moov));
+
+    // SEEK_SET to bodyEnd
+    ASSERT_EQ(dev.seek(bodyEnd, SEEK_SET), bodyEnd);
+
+    // SEEK_CUR: from bodyEnd, +0 stays at bodyEnd (within MOOV)
+    ASSERT_EQ(dev.seek(0, SEEK_CUR), bodyEnd);
+
+    // SEEK_CUR: from bodyEnd, +10 moves to bodyEnd+10 (within MOOV)
+    ASSERT_EQ(dev.seek(10, SEEK_CUR), bodyEnd + 10);
+
+    // SEEK_CUR: from bodyEnd+10, -10 moves back to bodyEnd (within MOOV)
+    ASSERT_EQ(dev.seek(-10, SEEK_CUR), bodyEnd);
+
+    // SEEK_CUR: from bodyEnd, -200 moves to bodyEnd-200 (body region) -> flush MOOV
+    ASSERT_EQ(dev.seek(-200, SEEK_CUR), bodyEnd - 200);
+
+    dev.exitMoovPhase();
+    dev.close();
+    std::remove(path);
+}
+
+// ------------------------------
+// Test 12: Double-enter / double-exit MOOV edge cases
+// ------------------------------
+TEST(moov_double_enter_exit) {
+    const char* path = "test_moov_double.bin";
+    remove_if_exists(path);
+    BufferedStorageDevice dev(256);
+
+    ASSERT_TRUE(dev.open(path, true, true));
+
+    std::vector<uint8_t> body(100, 0xBB);
+    ASSERT_EQ(dev.write(body.data(), body.size()), body.size());
+    int64_t bodyEnd = dev.size();
+
+    // First enter + exit
+    dev.enterMoovPhase();
+    // Second enter while already in MOOV: flushes already-empty buffer, no-op
+    dev.enterMoovPhase();
+    const char* moov1 = "MOOV_FIRST__";  // 12 bytes
+    ASSERT_EQ(dev.write(moov1, strlen(moov1)), strlen(moov1));
+    dev.exitMoovPhase();
+
+    // Second enter + exit
+    dev.enterMoovPhase();
+    ASSERT_EQ(dev.seek(0, SEEK_SET), 0);  // seek to body -> flush MOOV
+    const char* moov2 = "MOOV_SECOND____";  // 15 bytes
+    ASSERT_EQ(dev.write(moov2, strlen(moov2)), strlen(moov2));
+    dev.exitMoovPhase();
+
+    // Double exit: second exit should be no-op
+    dev.exitMoovPhase();
+    dev.flush();
+
+    std::vector<uint8_t> file = read_file(path);
+    // File = body(100) + moov2(12) = 112 bytes
+    ASSERT_EQ(static_cast<int64_t>(file.size()), 112);
+    ASSERT_TRUE(memcmp(file.data() + bodyEnd, moov1, 12) == 0);
+    std::cout << "double enter/exit MOOV: PASS\n";
+
+    dev.close();
+    std::remove(path);
+}
+
+// ------------------------------
+// Test 13: Read MOOV region during MOOV phase (body is empty)
+// ------------------------------
+TEST(moov_read_no_body) {
+    const char* path = "test_moov_no_body.bin";
+    remove_if_exists(path);
+    BufferedStorageDevice dev(256);
+
+    ASSERT_TRUE(dev.open(path, true, true));
+
+    // No body data, enter MOOV immediately
+    dev.enterMoovPhase();
+
+    // Read at offset 0 (moovVirtualPos_=0 < moovStartPos_=0, treated as body)
+    // Actually: 0 < 0 is false, so it's treated as MOOV region
+    // Read MOOV region -> -1
+    std::vector<uint8_t> tmp(20);
+    ASSERT_EQ(dev.read(tmp.data(), 10), -1);
+    std::cout << "read MOOV with no body -> -1: PASS\n";
+
+    // Write MOOV data
+    const char* moov = "MOOV_META_DATA";  // 14 bytes
+    ASSERT_EQ(dev.write(moov, strlen(moov)), strlen(moov));
+
+    // Read MOOV region -> -1 (data in buffer, not on disk)
+    ASSERT_EQ(dev.read(tmp.data(), 10), -1);
+    std::cout << "read MOOV buffer during MOOV -> -1: PASS\n";
+
+    dev.exitMoovPhase();
+
+    // After exit: read MOOV region from disk
+    ASSERT_EQ(dev.seek(0, SEEK_SET), 0);
+    ASSERT_EQ(dev.read(tmp.data(), 20), 14);
+    ASSERT_TRUE(memcmp(tmp.data(), moov, 14) == 0);
+    std::cout << "read MOOV after exitMoovPhase: PASS\n";
+
+    dev.close();
+    std::remove(path);
+}
+
+// ------------------------------
+// Test 14: MOOV performance comparison - without vs with enter/exit API
+// Writes many small MOOV chunks to observe how enter/exit batches I/O.
+// ------------------------------
+
+// Test helper: count flush/write calls by measuring file growth granularity.
+// When no buffering: each small write may flush independently.
+// With MOOV API: all MOOV writes buffered, flushed as one sequential block.
+TEST(moov_perf_small_writes) {
+    const char* path_no_api  = "test_perf_no_api.bin";
+    const char* path_with_api = "test_perf_with_api.bin";
+    remove_if_exists(path_no_api);
+    remove_if_exists(path_with_api);
+
+    const int chunkSize = 16;
+    const int numChunks = 200;
+    const int bodySize = 1000;
+
+    // --- Without MOOV API (plain body writes, no batching for MOOV region) ---
+    {
+        BufferedStorageDevice dev(256);
+        ASSERT_TRUE(dev.open(path_no_api, true, true));
+
+        std::vector<uint8_t> body(bodySize, 0xCC);
+        ASSERT_EQ(dev.write(body.data(), body.size()), body.size());
+        dev.flush();  // ensure body is flushed
+
+        // Write small MOOV chunks as body-phase writes (batched by buffer_)
+        // Each chunk: 16 bytes. 256/16 = 16 chunks per flush.
+        // 200 chunks * 16 = 3200 bytes. 200/16 = 12.5 -> 12 full flushes + 128 bytes.
+        // Without MOOV API these are treated as body writes.
+        auto t0 = std::chrono::high_resolution_clock::now();
+        for (int i = 0; i < numChunks; i++) {
+            char chunk[chunkSize];
+            std::snprintf(chunk, sizeof(chunk), "CHUNK_%04d____", i);
+            dev.write(chunk, chunkSize);
+        }
+        dev.close();
+        auto t1 = std::chrono::high_resolution_clock::now();
+
+        std::vector<uint8_t> file = read_file(path_no_api);
+        // body(1000 flushed) + MOOV(3200) = 4200 bytes
+        ASSERT_EQ(static_cast<int64_t>(file.size()), static_cast<int64_t>(bodySize + numChunks * chunkSize));
+        double ms_no_api = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        std::cout << "without MOOV API: " << file.size() << " bytes, " << ms_no_api << " ms\n";
+    }
+
+    // --- With MOOV API (buffered in moovBuffer_, single flush) ---
+    {
+        BufferedStorageDevice dev(256);
+        ASSERT_TRUE(dev.open(path_with_api, true, true));
+
+        std::vector<uint8_t> body(bodySize, 0xCC);
+        ASSERT_EQ(dev.write(body.data(), body.size()), body.size());
+        dev.enterMoovPhase();
+
+        // Write same small MOOV chunks via MOOV API (buffered in moovBuffer_)
+        auto t0 = std::chrono::high_resolution_clock::now();
+        for (int i = 0; i < numChunks; i++) {
+            char chunk[chunkSize];
+            std::snprintf(chunk, sizeof(chunk), "CHUNK_%04d____", i);
+            dev.write(chunk, chunkSize);
+        }
+
+        dev.exitMoovPhase();
+        dev.close();
+        auto t1 = std::chrono::high_resolution_clock::now();
+
+        std::vector<uint8_t> file = read_file(path_with_api);
+        ASSERT_EQ(static_cast<int64_t>(file.size()), static_cast<int64_t>(bodySize + numChunks * chunkSize));
+        ASSERT_TRUE(memcmp(file.data() + bodySize, "CHUNK_0000____", strlen("CHUNK_0000____")) == 0);
+        ASSERT_TRUE(memcmp(file.data() + bodySize + (numChunks - 1) * chunkSize, "CHUNK_0199____", strlen("CHUNK_0199____")) == 0);
+        double ms_with_api = std::chrono::duration<double, std::milli>(t1 - t0).count();
+        std::cout << "with MOOV API:    " << file.size() << " bytes, " << ms_with_api << " ms\n";
+    }
+
+    // Both produce the same final file size and content
+    std::vector<uint8_t> file1 = read_file(path_no_api);
+    std::vector<uint8_t> file2 = read_file(path_with_api);
+    ASSERT_EQ(file1.size(), file2.size());
+    ASSERT_TRUE(memcmp(file1.data(), file2.data(), file1.size()) == 0);
+    std::cout << "MOOV small-write comparison: PASS\n";
+
+    std::remove(path_no_api);
+    std::remove(path_with_api);
+}
+
+// ------------------------------
 // Main
 // ------------------------------
 int main() {
@@ -555,6 +771,10 @@ int main() {
     RUN_TEST(truncate_body);
     RUN_TEST(moov_flush_body_only);
     RUN_TEST(moov_read_interface);
+    RUN_TEST(moov_seek_modes);
+    RUN_TEST(moov_double_enter_exit);
+    RUN_TEST(moov_read_no_body);
+    RUN_TEST(moov_perf_small_writes);
 
     std::cout << "\n======================================\n";
     std::cout << "  Results: " << tests_passed << " passed, "
