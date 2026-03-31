@@ -33,21 +33,22 @@ public:
 private:
     bool flushInternalNoLock();
 
-    std::unique_ptr<IStorageDevice> underlying_;
-    size_t batchSize_;
-
-    std::vector<uint8_t> buffer_;
-    size_t buffered_ = 0;  // bytes currently held in buffer
-    mutable std::mutex mutex_;
-    int64_t underlyingPos_ = 0;  // tracked position in the underlying file
+    // Basic batch buffering (Body phase)
+    std::unique_ptr<IStorageDevice> underlying_;  // wrapped storage device
+    size_t batchSize_;                            // batch buffer size (default 512KB)
+    std::vector<uint8_t> buffer_;                 // batch buffer memory
+    size_t buffered_ = 0;                         // bytes currently held in buffer
+    int64_t underlyingPos_ = 0;                   // tracked position in the underlying file
 
     // MOOV phase state
-    bool moovInProgress_ = false;
-    int64_t moovStartPos_ = 0;
-    size_t moovBuffered_ = 0;       // highest written byte offset + 1 within MOOV
-    int64_t moovWritePos_ = 0;      // virtual write cursor within MOOV (file offset)
-    int64_t moovVirtualPos_ = 0;    // virtual file pointer as seen by mp4v2
-    std::vector<uint8_t> moovBuffer_;
+    bool moovInProgress_ = false;                 // whether MOOV phase is active
+    int64_t moovStartPos_ = 0;                    // file position where MOOV begins
+    size_t moovBuffered_ = 0;                     // highest written byte offset + 1 within MOOV
+    int64_t moovWritePos_ = 0;                    // virtual write cursor within MOOV (file offset)
+    int64_t moovVirtualPos_ = 0;                  // virtual file pointer as seen by mp4v2
+    std::vector<uint8_t> moovBuffer_;             // buffer for MOOV atom data
+
+    mutable std::mutex mutex_;                    // thread safety
 };
 
 #endif  // BUFFERED_STORAGE_H
