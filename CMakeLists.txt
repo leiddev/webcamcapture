@@ -85,6 +85,15 @@ add_executable(buffered_storage_test
 )
 target_include_directories(buffered_storage_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
+# Performance test for BufferedStorageDevice
+add_executable(buffered_storage_perf_test
+    test/buffered_storage_perf_test.cpp
+    src/buffered_storage.cpp
+    src/posix_storage.cpp
+    src/win32_storage.cpp
+)
+target_include_directories(buffered_storage_perf_test PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+
 message(STATUS "Build completed for ${CMAKE_SYSTEM_NAME}")
 message(STATUS "C compiler: ${CMAKE_C_COMPILER}")
 message(STATUS "C++ compiler: ${CMAKE_CXX_COMPILER}")
