@@ -61,7 +61,7 @@
     #define FILE_OPEN(path, forWrite) \
         open(path, O_RDWR | O_CREAT | O_TRUNC, 0644)
     #define FILE_WRITE(h, buf, size, written) \
-        (*(written) = write(h, buf, size)) >= 0
+        ((*(written) = write(h, buf, size)) >= 0)
     #define FILE_SEEK(h, offset, whence) \
         lseek(h, offset, whence)
     #define FILE_CLOSE(h) close(h)
