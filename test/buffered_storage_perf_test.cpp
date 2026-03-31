@@ -178,7 +178,7 @@ static PerfResult testBodyWriteSystemAPI(
     size_t framesWritten = 0;
     size_t bytesWritten = 0;
     int flushCount = 0;
-    DWORD bytesWrittenSys = 0;
+    size_t bytesWrittenSys = 0;
 
     while (bytesWritten < totalSizeBytes) {
         size_t toWrite = std::min(frameSizeBytes, totalSizeBytes - bytesWritten);
@@ -455,7 +455,7 @@ static PerfResult testCompleteRecordingSystemAPI(
     size_t framesWritten = 0;
     size_t bytesWritten = 0;
     int bodyFlushCount = 0;
-    DWORD bytesWrittenSys = 0;
+    size_t bytesWrittenSys = 0;
 
     while (bytesWritten < bodySize) {
         size_t toWrite = std::min(frameSizeBytes, bodySize - bytesWritten);
