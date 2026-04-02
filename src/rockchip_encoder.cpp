@@ -58,7 +58,8 @@ bool RockchipEncoder::init(int width, int height, int fps, int bitrate) {
     size_t ySize     = yStride * MPP_ALIGN(height_, 16);
     size_t cSize     = cStride * MPP_ALIGN(height_, 16) / 2;
     size_t frmSize   = ySize + cSize * 2;
-    size_t pktSize  = width_ * height_ * 2;  // generous output buffer
+    // Output packet buffer estimated by upper bound of single frame; YUV420SP uses 1.5x pixel bytes
+    size_t pktSize  = MPP_ALIGN(width_, 64) * MPP_ALIGN(width_, 64) * 3  / 2;
 
     ret = mpp_buffer_get(bufGrp_, &frmBuf_, frmSize);
     if (ret != MPP_OK) {
@@ -99,10 +100,21 @@ bool RockchipEncoder::init(int width, int height, int fps, int bitrate) {
     mpp_enc_cfg_set_s32(cfg_, "h264:cabac_en",   1);
     mpp_enc_cfg_set_s32(cfg_, "h264:stream_type", 0);   // Annex-B
 
+    mpp_enc_cfg_set_s32(cfg_, "split:mode",     MPP_ENC_SPLIT_NONE); // No slice is split
+    mpp_enc_cfg_set_s32(cfg_, "split:arg",      0);
+    mpp_enc_cfg_set_s32(cfg_, "split:out",      0);
+
     auto mpi = static_cast<MppApi*>(mpi_);
     ret = mpi->control(ctx_, MPP_ENC_SET_CFG, cfg_);
     if (ret != MPP_OK) {
         std::cerr << "RockchipEncoder: set cfg failed (" << ret << ")" << std::endl;
+        return false;
+    }
+
+    MppEncHeaderMode header_mode = MPP_ENC_HEADER_MODE_EACH_IDR;
+    ret = mpi->control(ctx_, MPP_ENC_SET_HEADER_MODE, &header_mode);
+    if (ret != MPP_OK) {
+        std::cerr << "RockchipEncoder: set header mode failed (" << ret << ")" << std::endl;
         return false;
     }
 
