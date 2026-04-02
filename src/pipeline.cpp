@@ -442,26 +442,21 @@ void VideoPipeline::encodeLoop() {
             }
         }
 
-        auto nals = encoder_->encodeNals(yuvData.data());
-        if (nals.empty()) {
-            continue;
+        auto nal = encoder_->encode(yuvData.data());
+
+        // Drop the oldest NAL only when the queue is critically full (> 25/30).
+        // A small backlog is normal; only discard under sustained back-pressure.
+        if (h264Queue_.size() > 25) {
+            H264Encoder::EncodedFrame dropped;
+            h264Queue_.tryPop(dropped);
+            encodeDropCounter_++;
         }
 
-        for (auto& nal : nals) {
-            // Drop the oldest NAL only when the queue is critically full (> 25/30).
-            // A small backlog is normal; only discard under sustained back-pressure.
-            if (h264Queue_.size() > 25) {
-                H264Encoder::EncodedFrame dropped;
-                h264Queue_.tryPop(dropped);
-                encodeDropCounter_++;
-            }
-
-            if (config_.enableRecord && writer_) {
-              recordQueue_.tryPush(H264Encoder::EncodedFrame(nal));
-            }
-
-            h264Queue_.tryPush(std::move(nal));
+        if (config_.enableRecord && writer_) {
+            recordQueue_.tryPush(H264Encoder::EncodedFrame(nal));
         }
+
+        h264Queue_.tryPush(std::move(nal));
         fpsCounters_[StageIdx::Encode]++;
     }
 

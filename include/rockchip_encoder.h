@@ -19,7 +19,6 @@ public:
     void close() override;
 
     EncodedFrame encode(const uint8_t* i420Data) override;
-    std::vector<EncodedFrame> encodeNals(const uint8_t* i420Data) override;
 
     std::vector<uint8_t> getSPS() const override { return sps_; }
     std::vector<uint8_t> getPPS() const override { return pps_; }

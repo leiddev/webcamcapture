@@ -261,17 +261,6 @@ H264Encoder::EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data) {
     return frame;
 }
 
-std::vector<H264Encoder::EncodedFrame> RockchipEncoder::encodeNals(const uint8_t* i420Data) {
-    // RockchipEncoder outputs a single EncodedFrame per encode() call.
-    // For consistency with the interface, we wrap it in a single-element vector.
-    std::vector<EncodedFrame> frames;
-    EncodedFrame f = encode(i420Data);
-    if (!f.empty()) {
-        frames.push_back(std::move(f));
-    }
-    return frames;
-}
-
 void RockchipEncoder::forceKeyFrame() {
     if (!initialized_ || !mpi_) {
         return;

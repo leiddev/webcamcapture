@@ -98,7 +98,6 @@ public:
     virtual void close() = 0;
 
     virtual EncodedFrame encode(const uint8_t* i420Data) = 0;
-    virtual std::vector<EncodedFrame> encodeNals(const uint8_t* i420Data) = 0;
 
     virtual std::vector<uint8_t> getSPS() const = 0;
     virtual std::vector<uint8_t> getPPS() const = 0;
