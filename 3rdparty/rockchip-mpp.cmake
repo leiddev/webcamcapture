@@ -4,7 +4,7 @@ if(WIN32)
     
 else()
     set(ROCKCHIP-MPP_BYPRODUCT
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/rockchip-mpp-install/lib/librockchip_mpp.a
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/rockchip-mpp-install/lib/librockchip_mpp.so
     )
 endif()
 

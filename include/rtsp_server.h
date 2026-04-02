@@ -48,6 +48,8 @@ public:
                                                         int width, int height,
                                                         unsigned estBitrate);
 
+    void setSPS_PPS(const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps);
+
 protected:
     H264OnDemandServerMediaSubsession(UsageEnvironment& env,
                                       StreamReplicator* replicator,
@@ -58,12 +60,16 @@ protected:
     virtual FramedSource* createNewStreamSource(unsigned clientSessionId, unsigned& estBitrate);
     virtual RTPSink* createNewRTPSink(Groupsock* rtpGroupsock, unsigned char rtpPayloadTypeIfDynamic,
                                        FramedSource* inputSource);
+    virtual char const* getAuxSDPLine(RTPSink* rtpSink, FramedSource* inputSource) override;
 
 private:
     StreamReplicator* replicator_;
     int width_;
     int height_;
     unsigned estBitrate_;
+    std::vector<uint8_t> sps_;
+    std::vector<uint8_t> pps_;
+    std::string auxSDPLine_;
 };
 
 class RtspServer {

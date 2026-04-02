@@ -111,7 +111,7 @@ bool VideoPipeline::initOsd() {
 }
 
 bool VideoPipeline::initEncoder() {
-    encoder_ = std::make_unique<H264Encoder>();
+    encoder_ = H264EncoderFactory::create(config_.encoderType);
     if (!encoder_->init(config_.width, config_.height, config_.fps, config_.bitrate)) {
         std::cerr << "Failed to initialize H264 encoder" << std::endl;
         return false;

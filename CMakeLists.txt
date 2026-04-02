@@ -45,7 +45,8 @@ endif()
 # Add pipeline module
 add_library(pipeline STATIC
     src/yuv_converter.cpp
-    src/h264_encoder.cpp
+    src/x264_encoder.cpp
+    src/h264_encoder_factory.cpp
     src/rtsp_server.cpp
     src/osd_renderer.cpp
     src/pipeline.cpp
@@ -58,6 +59,12 @@ add_library(pipeline STATIC
     src/buffered_storage.cpp
     src/video_file_manager.cpp
 )
+
+if(UNIX)
+    target_sources(pipeline PRIVATE
+        src/rockchip_encoder.cpp
+    )
+endif()
 
 # for libfacedetection
 FIND_PACKAGE(OpenMP)

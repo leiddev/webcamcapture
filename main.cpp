@@ -17,6 +17,7 @@
 #include "jpeg_helper.h"
 #include "pipeline.h"
 #include "video_file_manager.h"
+#include "h264_encoder_factory.h"
 
 std::string generateTimestamp() {
     auto now = std::chrono::system_clock::now();
@@ -116,6 +117,7 @@ void printUsage(const char* programName) {
     std::cout << "  --height <height>  Video height (default: 720)" << std::endl;
     std::cout << "  --fps <fps>        Video fps (default: 30)" << std::endl;
     std::cout << "  --bitrate <bps>    Video bitrate (default: 2000000)" << std::endl;
+    std::cout << "  --encoder <enc>   Encoder type: x264, rockchip (default: x264)" << std::endl;
     std::cout << "  --no-osd           Disable OSD overlay (default: enabled)" << std::endl;
     std::cout << "  --detect           Enable face detection (default: disabled)" << std::endl;
     std::cout << "  --record [file]    Enable recording (optional filename)" << std::endl;
@@ -212,6 +214,7 @@ bool runRtspMode(const VideoPipeline::Config& config) {
     std::cout << "Resolution: " << config.width << "x" << config.height << std::endl;
     std::cout << "FPS: " << config.fps << std::endl;
     std::cout << "Bitrate: " << config.bitrate << " bps" << std::endl;
+    std::cout << "Encoder: " << (config.encoderType == EncoderType::ROCKCHIP_MPP ? "Rockchip MPP" : "x264") << std::endl;
     std::cout << "RTSP Port: " << config.rtspPort << std::endl;
     std::cout << std::endl;
 
@@ -278,6 +281,7 @@ int main(int argc, char* argv[]) {
     int height = 720;
     int fps = 30;
     int bitrate = 2000000;
+    EncoderType encoderType = EncoderType::X264;
     int port = 8554;
     bool enableOsd = true;
     bool enableDetect = false;
@@ -315,6 +319,17 @@ int main(int argc, char* argv[]) {
             fps = std::stoi(argv[++i]);
         } else if (arg == "--bitrate" && i + 1 < argc) {
             bitrate = std::stoi(argv[++i]);
+        } else if (arg == "--encoder" && i + 1 < argc) {
+            std::string enc = argv[++i];
+            if (enc == "rockchip" || enc == "rockchip_mpp") {
+#ifdef __linux__
+                encoderType = EncoderType::ROCKCHIP_MPP;
+#else
+                std::cerr << "Warning: rockchip encoder is only available on Linux. Using x264." << std::endl;
+#endif
+            } else {
+                encoderType = EncoderType::X264;
+            }
         } else if (arg == "--no-osd") {
             enableOsd = false;
         } else if (arg == "--detect") {
@@ -371,6 +386,7 @@ int main(int argc, char* argv[]) {
         config.pixelFormat = PixelFormat::MJPG;
         config.fps = fps;
         config.bitrate = bitrate;
+        config.encoderType = encoderType;
         config.rtspPort = port;
         config.enableOsd = enableOsd;
         config.enableDetect = enableDetect;

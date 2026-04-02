@@ -8,8 +8,6 @@
 #include <vector>
 #include <string>
 
-#include "x264.h"
-
 class H264Encoder {
 public:
     struct EncodedFrame {
@@ -18,7 +16,7 @@ public:
         bool keyframe;
         int64_t pts;
         int64_t dts;
-        
+
         EncodedFrame() : data(nullptr), size(0), keyframe(false), pts(0), dts(0) {}
 
         EncodedFrame(void* new_data, size_t size, bool keyframe, int64_t pts, int64_t dts)
@@ -28,8 +26,7 @@ public:
                 memcpy(data, new_data, size);
             }
         }
-        
-        // Copy constructor - deep copy
+
         EncodedFrame(const EncodedFrame& other)
             : data(nullptr), size(0), keyframe(other.keyframe), pts(other.pts), dts(other.dts) {
             if (other.size > 0 && other.data != nullptr) {
@@ -38,16 +35,14 @@ public:
                 size = other.size;
             }
         }
-        
-        // Move constructor
+
         EncodedFrame(EncodedFrame&& other) noexcept
             : data(other.data), size(other.size), keyframe(other.keyframe),
               pts(other.pts), dts(other.dts) {
             other.data = nullptr;
             other.size = 0;
         }
-        
-        // Copy assignment operator
+
         EncodedFrame& operator=(const EncodedFrame& other) {
             if (this != &other) {
                 delete[] data;
@@ -64,8 +59,7 @@ public:
             }
             return *this;
         }
-        
-        // Move assignment operator
+
         EncodedFrame& operator=(EncodedFrame&& other) noexcept {
             if (this != &other) {
                 delete[] data;
@@ -79,8 +73,7 @@ public:
             }
             return *this;
         }
-        
-        // Destructor - frees memory
+
         ~EncodedFrame() {
             if (data) {
                 delete[] data;
@@ -99,44 +92,23 @@ public:
         }
     };
 
-    H264Encoder();
-    ~H264Encoder();
+    virtual ~H264Encoder() {}
 
-    bool init(int width, int height, int fps = 30, int bitrate = 2000000);
-    void close();
+    virtual bool init(int width, int height, int fps = 30, int bitrate = 2000000) = 0;
+    virtual void close() = 0;
 
-    EncodedFrame encode(const uint8_t* i420Data);
-    std::vector<EncodedFrame> encodeNals(const uint8_t* i420Data);
+    virtual EncodedFrame encode(const uint8_t* i420Data) = 0;
+    virtual std::vector<EncodedFrame> encodeNals(const uint8_t* i420Data) = 0;
 
-    std::vector<uint8_t> getSPS() const { return sps_; }
-    std::vector<uint8_t> getPPS() const { return pps_; }
+    virtual std::vector<uint8_t> getSPS() const = 0;
+    virtual std::vector<uint8_t> getPPS() const = 0;
 
-    void forceKeyFrame();
+    virtual void forceKeyFrame() = 0;
 
-    bool isOpened() const { return encoder_ != nullptr; }
-    int getWidth() const { return width_; }
-    int getHeight() const { return height_; }
-    int getFPS() const { return fps_; }
-
-private:
-    x264_t* encoder_;
-    x264_param_t param_;
-    x264_picture_t picIn_;
-    x264_picture_t picOut_;
-
-    int width_;
-    int height_;
-    int fps_;
-    int bitrate_;
-
-    std::vector<uint8_t> sps_;
-    std::vector<uint8_t> pps_;
-
-    bool initialized_;
-    int frameCount_;
-    bool forceKeyFrame_;
-
-    bool extractSPS_PPS(x264_nal_t* nals, int nalCount);
+    virtual bool isOpened() const = 0;
+    virtual int getWidth() const = 0;
+    virtual int getHeight() const = 0;
+    virtual int getFPS() const = 0;
 };
 
 #endif // H264_ENCODER_H

@@ -1,11 +1,11 @@
-#include "h264_encoder.h"
+#include "x264_encoder.h"
 
 #include <cstring>
 #include <iostream>
 
 #define USE_ZERO_COPY
 
-H264Encoder::H264Encoder()
+X264Encoder::X264Encoder()
     : encoder_(nullptr), width_(0), height_(0), fps_(30), bitrate_(2000000),
       initialized_(false), frameCount_(0), forceKeyFrame_(false) {
     x264_picture_init(&picIn_);
@@ -13,11 +13,11 @@ H264Encoder::H264Encoder()
     x264_param_default(&param_);
 }
 
-H264Encoder::~H264Encoder() {
+X264Encoder::~X264Encoder() {
     close();
 }
 
-bool H264Encoder::init(int width, int height, int fps, int bitrate) {
+bool X264Encoder::init(int width, int height, int fps, int bitrate) {
     width_ = width;
     height_ = height;
     fps_ = fps;
@@ -78,7 +78,7 @@ bool H264Encoder::init(int width, int height, int fps, int bitrate) {
 #else
     x264_picture_alloc(&picIn_, X264_CSP_I420, width, height);
 #endif
-    
+
     initialized_ = true;
     frameCount_ = 0;
 
@@ -97,7 +97,7 @@ bool H264Encoder::init(int width, int height, int fps, int bitrate) {
     return true;
 }
 
-void H264Encoder::close() {
+void X264Encoder::close() {
     if (encoder_) {
         x264_encoder_close(encoder_);
         encoder_ = nullptr;
@@ -112,7 +112,7 @@ void H264Encoder::close() {
     }
 }
 
-bool H264Encoder::extractSPS_PPS(x264_nal_t* nals, int nalCount) {
+bool X264Encoder::extractSPS_PPS(x264_nal_t* nals, int nalCount) {
     for (int i = 0; i < nalCount; ++i) {
         if (nals[i].i_type == NAL_SPS) {
             sps_.resize(nals[i].i_payload);
@@ -125,7 +125,7 @@ bool H264Encoder::extractSPS_PPS(x264_nal_t* nals, int nalCount) {
     return !sps_.empty() && !pps_.empty();
 }
 
-H264Encoder::EncodedFrame H264Encoder::encode(const uint8_t* i420Data) {
+H264Encoder::EncodedFrame X264Encoder::encode(const uint8_t* i420Data) {
     EncodedFrame frame;
 
     if (!initialized_ || !encoder_ || !i420Data) {
@@ -139,7 +139,7 @@ H264Encoder::EncodedFrame H264Encoder::encode(const uint8_t* i420Data) {
     picIn_.img.plane[1] = const_cast<uint8_t*>(i420Data + width_ * height_);
     // V plane (I420: plane 2)
     picIn_.img.plane[2] = const_cast<uint8_t*>(i420Data + width_ * height_ * 5 / 4);
-#else    
+#else
     // Y plane
     memcpy(picIn_.img.plane[0], i420Data, width_ * height_);
     // U plane (I420: plane 1)
@@ -200,7 +200,7 @@ H264Encoder::EncodedFrame H264Encoder::encode(const uint8_t* i420Data) {
     return frame;
 }
 
-std::vector<H264Encoder::EncodedFrame> H264Encoder::encodeNals(const uint8_t* i420Data) {
+std::vector<H264Encoder::EncodedFrame> X264Encoder::encodeNals(const uint8_t* i420Data) {
     std::vector<EncodedFrame> frames;
 
     if (!initialized_ || !encoder_ || !i420Data) {
@@ -265,6 +265,6 @@ std::vector<H264Encoder::EncodedFrame> H264Encoder::encodeNals(const uint8_t* i4
     return frames;
 }
 
-void H264Encoder::forceKeyFrame() {
+void X264Encoder::forceKeyFrame() {
     forceKeyFrame_ = true;
 }

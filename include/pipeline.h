@@ -13,6 +13,7 @@
 #include "frame_queue.h"
 #include "yuv_converter.h"
 #include "h264_encoder.h"
+#include "h264_encoder_factory.h"
 #include "rtsp_server.h"
 #include "osd_renderer.h"
 #include "face_detector.h"
@@ -32,6 +33,7 @@ public:
         int height = 720;
         int fps = 30;
         int bitrate = 2000000;
+        EncoderType encoderType = EncoderType::X264;
         int rtspPort = 8554;
         bool enableOsd = false;
         bool enableDetect = false;

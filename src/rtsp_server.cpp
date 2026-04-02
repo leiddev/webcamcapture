@@ -123,6 +123,11 @@ H264OnDemandServerMediaSubsession* H264OnDemandServerMediaSubsession::createNew(
     return new H264OnDemandServerMediaSubsession(env, replicator, width, height, estBitrate);
 }
 
+void H264OnDemandServerMediaSubsession::setSPS_PPS(const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) {
+    sps_ = sps;
+    pps_ = pps;
+}
+
 FramedSource* H264OnDemandServerMediaSubsession::createNewStreamSource(
     unsigned clientSessionId, unsigned& estBitrate) {
     estBitrate = estBitrate_;
@@ -142,6 +147,69 @@ RTPSink* H264OnDemandServerMediaSubsession::createNewRTPSink(
     Groupsock* rtpGroupsock, unsigned char rtpPayloadTypeIfDynamic,
     FramedSource* inputSource) {
     return H264VideoRTPSink::createNew(envir(), rtpGroupsock, rtpPayloadTypeIfDynamic);
+}
+
+char const* H264OnDemandServerMediaSubsession::getAuxSDPLine(RTPSink* rtpSink, FramedSource* /*inputSource*/) {
+    if (sps_.empty() || pps_.empty()) {
+        return OnDemandServerMediaSubsession::getAuxSDPLine(rtpSink, nullptr);
+    }
+
+    // rockchip stores SPS/PPS with Annex-B start code (4 bytes); strip it for Base64
+    const uint8_t* spsData = sps_.data();
+    size_t spsLen = sps_.size();
+    if (spsLen >= 4 && sps_[0] == 0 && sps_[1] == 0 && (sps_[2] == 1 || (sps_[2] == 0 && sps_[3] == 1))) {
+        spsData += 4;
+        spsLen -= 4;
+    }
+    const uint8_t* ppsData = pps_.data();
+    size_t ppsLen = pps_.size();
+    if (ppsLen >= 4 && pps_[0] == 0 && pps_[1] == 0 && (pps_[2] == 1 || (pps_[2] == 0 && pps_[3] == 1))) {
+        ppsData += 4;
+        ppsLen -= 4;
+    }
+
+    const char* b64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    char* b64buf = new char[1024];
+    char* cur = b64buf;
+
+    auto encodeChunk = [&](const uint8_t* d, size_t len) {
+        if (len >= 3) {
+            *cur++ = b64[(d[0] >> 2) & 0x3F];
+            *cur++ = b64[((d[0] << 4) | (d[1] >> 4)) & 0x3F];
+            *cur++ = b64[((d[1] << 2) | (d[2] >> 6)) & 0x3F];
+            *cur++ = b64[d[2] & 0x3F];
+        } else if (len == 2) {
+            *cur++ = b64[(d[0] >> 2) & 0x3F];
+            *cur++ = b64[((d[0] << 4) | (d[1] >> 4)) & 0x3F];
+            *cur++ = b64[(d[1] << 2) & 0x3F];
+            *cur++ = '=';
+        } else if (len == 1) {
+            *cur++ = b64[(d[0] >> 2) & 0x3F];
+            *cur++ = b64[(d[0] << 4) & 0x3F];
+            *cur++ = '='; *cur++ = '=';
+        }
+    };
+
+    for (size_t i = 0; i + 3 <= spsLen; i += 3) encodeChunk(spsData + i, 3);
+    encodeChunk(spsData + (spsLen / 3) * 3, spsLen % 3);
+    *cur++ = ',';
+    for (size_t i = 0; i + 3 <= ppsLen; i += 3) encodeChunk(ppsData + i, 3);
+    encodeChunk(ppsData + (ppsLen / 3) * 3, ppsLen % 3);
+    *cur = '\0';
+
+    char profile[8] = "000000";
+    if (spsLen >= 3) {
+        snprintf(profile, sizeof(profile), "%02X%02X%02X", spsData[0], spsData[1], spsData[2]);
+    }
+
+    // Build final SDP line into a separate buffer (b64buf holds base64, sdpbuf holds result)
+    char* sdpbuf = new char[1024];
+    snprintf(sdpbuf, 1024,
+             "a=fmtp:96 packetization-mode=1; profile-level-id=%s; sprop-parameter-sets=%s\r\n",
+             profile, b64buf);
+    delete[] b64buf;
+    auxSDPLine_ = sdpbuf;
+    return auxSDPLine_.c_str();
 }
 
 RtspServer::RtspServer()
@@ -205,6 +273,7 @@ void RtspServer::start() {
     replicator_ = StreamReplicator::createNew(*env_, videoSource_, False);
 
     subsession_ = H264OnDemandServerMediaSubsession::createNew(*env_, replicator_, width_, height_, estBitrate_);
+    subsession_->setSPS_PPS(sps_, pps_);
 
     session_ = ServerMediaSession::createNew(*env_, "live", "Camera Stream",
                                               "Live H264 Video Stream", True);
