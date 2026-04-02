@@ -6,12 +6,11 @@ A cross-platform webcam capture application with real-time video processing pipe
 
 - **Real-time webcam capture** - Windows (DirectShow + VFW) and Linux (V4L2) support
 - **JPEG image capture** - Save snapshots manually or automatically
-- **H.264 encoding** - Hardware-accelerated video encoding using x264
+- **H.264 encoding** - Hardware-accelerated video encoding via Rockchip MPP (Linux) or x264 (cross-platform)
 - **YUV color space conversion** - Fast I420 conversion using libyuv
 - **RTSP streaming** - Built-in RTSP server for live video streaming
 - **MP4/MPEG-TS recording** - Save video stream to MP4 or MPEG-TS file (with mp4v2)
 - **Multi-threaded pipeline** - Optimized processing with separate capture, conversion, and encoding threads
-- **Zero-copy mode** - Optional zero-copy memory optimization for better performance
 - **No OpenCV dependency** - Lightweight implementation using native APIs
 - **Face detection** - CNN-based face detection with bounding box overlay using libfacedetection
 
@@ -28,7 +27,8 @@ All third-party dependencies are integrated in `3rdparty/` and built automatical
 |---------|---------|
 | libjpeg-turbo | JPEG encoding/decoding |
 | libyuv | YUV color space conversion |
-| x264 | H.264 video encoding |
+| x264 | H.264 software encoding (cross-platform) |
+| rockchip-mpp | H.264 hardware encoding (Linux/Rockchip only) |
 | live555 | RTSP streaming server |
 | freetype | Font rendering for OSD text |
 | libfacedetection | CNN-based face detection |
@@ -52,7 +52,7 @@ cmake --build . --config Release
 sudo apt-get update
 sudo apt-get install libomp-dev    # Required for libfacedetection OpenMP support
 
-# Build
+# Build (rockchip-mpp hardware encoder is auto-built on Linux)
 mkdir build
 cd build
 cmake ..
@@ -104,6 +104,7 @@ Common options:
 - `--height <height>` - Video height (default: 720)
 - `--fps <fps>` - Frame rate (default: 30)
 - `--bitrate <bps>` - Video bitrate (default: 2000000, ~2 Mbps)
+- `--encoder <enc>` - Encoder type: `x264` (cross-platform, default) or `rockchip` (Linux, hardware-accelerated)
 - `--no-osd` - **Disable OSD overlay** (default: enabled)
 - `--detect` - **Enable face detection** with bounding box overlay (default: disabled)
 - `--record [file]` - **Enable recording**, optional specify output filename (default: record_<timestamp>.<format>)
@@ -113,11 +114,17 @@ Common options:
 Examples:
 
 ```bash
-# Default: RTSP mode, 1280x720@30fps, 2Mbps, port 8554, OSD enabled
+# Default: RTSP mode, 1280x720@30fps, 2Mbps, port 8554, OSD enabled, x264 encoder
 webcam_capture
 
 # RTSP mode at 1280x720@30fps with OSD disabled
 webcam_capture --rtsp --width 1280 --height 720 --fps 30 --no-osd
+
+# RTSP mode with Rockchip hardware encoder (Linux/Rockchip boards only)
+webcam_capture --rtsp --encoder rockchip
+
+# RTSP mode with Rockchip hardware encoder and MP4 recording
+webcam_capture --rtsp --encoder rockchip --record output
 
 # RTSP mode with MP4 recording
 webcam_capture --rtsp --record output
@@ -154,7 +161,9 @@ OSD Renderer (optional)
     ↓
 FrameQueue
     ↓
-H.264 Encoder
+H264Encoder (abstraction layer)
+    ├─ X264Encoder         (x264, cross-platform)
+    └─ RockchipEncoder     (Rockchip MPP, Linux/Rockchip boards)
     ↓
 FrameQueue
     ↓
