@@ -107,7 +107,7 @@ Common options:
 - `--encoder <enc>` - Encoder type: `x264` (cross-platform, default) or `rockchip` (Linux, hardware-accelerated)
 - `--no-osd` - **Disable OSD overlay** (default: enabled)
 - `--detect` - **Enable face detection** with bounding box overlay (default: disabled)
-- `--record [file]` - **Enable recording**, optional specify output filename (default: record_<timestamp>.<format>)
+- `--record [file]` - **Enable recording**, optional specify output filename (default: `record_<timestamp>.<format>`)
 - `--format <fmt>` - Recording format: `mp4` or `ts` (default: mp4)
 - `--help` - Show help
 
