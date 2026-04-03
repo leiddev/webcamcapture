@@ -26,12 +26,12 @@ bool VideoPipeline::start(const Config& config) {
 
     config_ = config;
 
-    captureQueue_.setBlocking(false);
-    convertQueue_.setBlocking(false);
-    detectQueue_.setBlocking(false);
-    osdQueue_.setBlocking(false);
-    h264Queue_.setBlocking(false);
-    recordQueue_.setBlocking(false);
+    captureQueue_.setBlocking(true);
+    convertQueue_.setBlocking(true);
+    detectQueue_.setBlocking(true);
+    osdQueue_.setBlocking(true);
+    h264Queue_.setBlocking(true);
+    recordQueue_.setBlocking(true);
 
     if (!initCapture()) {
         return false;
@@ -244,7 +244,7 @@ void VideoPipeline::captureLoop() {
             continue;
         }
 
-        captureQueue_.push(std::move(frame));
+        captureQueue_.tryPush(std::move(frame));
         fpsCounters_[StageIdx::Capture]++;
     }
 
@@ -278,7 +278,7 @@ void VideoPipeline::convertLoop() {
             continue;
         }
 
-        convertQueue_.push(std::move(yuvData));
+        convertQueue_.tryPush(std::move(yuvData));
         fpsCounters_[StageIdx::Convert]++;
     }
 
@@ -357,7 +357,7 @@ void VideoPipeline::detectLoop() {
             std::lock_guard<std::mutex> lock(facesMutex_);
             currentFaces_ = faces;
         }
-        detectQueue_.push(std::move(yuvData));
+        detectQueue_.tryPush(std::move(yuvData));
         fpsCounters_[StageIdx::Detect]++;
     }
 
@@ -415,7 +415,7 @@ void VideoPipeline::osdLoop() {
         if (needRender) osdRenderer_->render();
         osdRenderer_->overlayToI420(yuvData.data(), config_.width, config_.height);
 
-        osdQueue_.push(std::move(yuvData));
+        osdQueue_.tryPush(std::move(yuvData));
         fpsCounters_[StageIdx::Osd]++;
     }
 
