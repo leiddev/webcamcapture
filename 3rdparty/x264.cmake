@@ -61,7 +61,6 @@ else()
                 STRIP=${CMAKE_STRIP}
             <SOURCE_DIR>/configure
                 --host=${CMAKE_C_COMPILER_TARGET}
-                --cross-prefix=${CROSS_COMPILE}
                 --prefix=<INSTALL_DIR>
                 --enable-shared
                 --enable-static
