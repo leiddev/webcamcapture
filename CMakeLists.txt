@@ -16,6 +16,7 @@ include(3rdparty/libfacedetection.cmake)
 include(3rdparty/mp4v2.cmake)
 if(UNIX)
     include(3rdparty/rockchip-mpp.cmake)
+    include(3rdparty/alsa-lib.cmake)
 endif()
 
 if(WIN32)
@@ -78,7 +79,7 @@ target_link_libraries(pipeline x264 libyuv libjpeg live555 freetype libfacedetec
 if(WIN32)
     target_link_libraries(pipeline ws2_32 shlwapi.lib)
 else()
-    target_link_libraries(pipeline rockchip-mpp dl z)
+    target_link_libraries(pipeline rockchip-mpp alsa-lib dl z)
 endif()
 target_compile_definitions(pipeline PRIVATE NO_OPENSSL LIVEMEDIA_API= MP4V2_USE_STATIC_LIB)
 
