@@ -42,16 +42,16 @@ if(UNIX)
         LOG_OUTPUT_ON_FAILURE 0
     )
 
-# Convenience path variables
-ExternalProject_Get_Property(alsa-lib-external INSTALL_DIR)
-set(ALSA_INSTALL_DIR ${INSTALL_DIR})
-set(ALSA_INCLUDE_DIR ${ALSA_INSTALL_DIR}/include)
-set(ALSA_LIB_DIR ${ALSA_INSTALL_DIR}/lib)
+    # Convenience path variables
+    ExternalProject_Get_Property(alsa-lib-external INSTALL_DIR)
+    set(ALSA_INSTALL_DIR ${INSTALL_DIR})
+    set(ALSA_INCLUDE_DIR ${ALSA_INSTALL_DIR}/include)
+    set(ALSA_LIB_DIR ${ALSA_INSTALL_DIR}/lib)
 
-# Interface target for consumers.
-add_library(alsa-lib INTERFACE)
-target_include_directories(alsa-lib INTERFACE "${ALSA_INCLUDE_DIR}")
-target_link_libraries(alsa-lib INTERFACE "${ALSA_BYPRODUCT}")
-add_dependencies(alsa-lib alsa-lib-external)
+    # Interface target for consumers.
+    add_library(alsa-lib INTERFACE)
+    target_include_directories(alsa-lib INTERFACE "${ALSA_INCLUDE_DIR}")
+    target_link_libraries(alsa-lib INTERFACE "${ALSA_BYPRODUCT}")
+    add_dependencies(alsa-lib alsa-lib-external)
 
 endif()
