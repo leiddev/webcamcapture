@@ -48,5 +48,5 @@ set(FREETYPE_LIB_DIR ${FREETYPE_INSTALL_DIR}/lib)
 # Interface target for consumers.
 add_library(freetype INTERFACE)
 target_include_directories(freetype INTERFACE "${FREETYPE_INCLUDE_DIR}")
-target_link_libraries(freetype INTERFACE "${FREETYPE_BYPRODUCT}")
+target_link_libraries(freetype INTERFACE "${FREETYPE_BYPRODUCT}" z)
 add_dependencies(freetype freetype-external)

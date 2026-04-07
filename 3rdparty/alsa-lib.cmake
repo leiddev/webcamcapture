@@ -51,7 +51,7 @@ if(UNIX)
     # Interface target for consumers.
     add_library(alsa-lib INTERFACE)
     target_include_directories(alsa-lib INTERFACE "${ALSA_INCLUDE_DIR}")
-    target_link_libraries(alsa-lib INTERFACE "${ALSA_BYPRODUCT}")
+    target_link_libraries(alsa-lib INTERFACE "${ALSA_BYPRODUCT}" dl)
     add_dependencies(alsa-lib alsa-lib-external)
 
 endif()
