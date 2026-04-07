@@ -54,6 +54,10 @@ public:
 
     int getFileCount() const;
 
+    void addAudioTrack(int sampleRate, int channels,
+                       const std::vector<uint8_t>& asc);
+    void writeAudioFrame(const AACFrame& frame);
+
 private:
     bool createNewFile();
     void closeCurrentFile();
@@ -87,6 +91,12 @@ private:
     int64_t currentFileSize_ = 0;
     int fileIndex_ = 0;
 
+    // Audio track info (stored so it can be re-added when creating new files)
+    int audioSampleRate_ = 0;
+    int audioChannels_ = 0;
+    std::vector<uint8_t> audioAsc_;
+    bool audioConfigured_ = false;
+
     // Frame buffering for split operation
     std::atomic<bool> pendingSplit_{false};
     std::vector<H264Encoder::EncodedFrame> frameBuffer_;
@@ -109,8 +119,8 @@ public:
     bool isOpened() const override;
 
     void addAudioTrack(int sampleRate, int channels,
-                       const std::vector<uint8_t>& asc) override {}
-    void writeAudioFrame(const AACFrame& frame) override {}
+                       const std::vector<uint8_t>& asc) override;
+    void writeAudioFrame(const AACFrame& frame) override;
 
 private:
     std::unique_ptr<VideoFileManager> manager_;
