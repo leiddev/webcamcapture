@@ -51,6 +51,7 @@ cmake --build . --config Release
 # Install dependencies
 sudo apt-get update
 sudo apt-get install libomp-dev    # Required for libfacedetection OpenMP support
+sudo apt-get install nasm          # Required for x264 assembly code building
 
 # Build (rockchip-mpp hardware encoder is auto-built on Linux)
 mkdir build
