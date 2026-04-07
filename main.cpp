@@ -127,6 +127,11 @@ void printUsage(const char* programName) {
     std::cout << "  --max-files <num>        Max files in loop mode (default: 100)" << std::endl;
     std::cout << "  --loop                  Enable loop overwrite mode" << std::endl;
     std::cout << "  --min-disk-space <MB>    Min free disk space in MB (default: 500)" << std::endl;
+    std::cout << "  --audio                 Enable audio capture (default: disabled)" << std::endl;
+    std::cout << "  --audio-device <idx>    Audio device index (default: 0)" << std::endl;
+    std::cout << "  --audio-sample-rate <hz> Audio sample rate (default: 44100)" << std::endl;
+    std::cout << "  --audio-channels <n>   Audio channels: 1=mono, 2=stereo (default: 1)" << std::endl;
+    std::cout << "  --audio-bitrate <bps>   Audio bitrate (default: 128000)" << std::endl;
     std::cout << "  --help             Show this help" << std::endl;
     std::cout << std::endl;
     std::cout << "Default mode: RTSP streaming mode" << std::endl;
@@ -216,6 +221,11 @@ bool runRtspMode(const VideoPipeline::Config& config) {
     std::cout << "Bitrate: " << config.bitrate << " bps" << std::endl;
     std::cout << "Encoder: " << (config.encoderType == EncoderType::ROCKCHIP_MPP ? "Rockchip MPP" : "x264") << std::endl;
     std::cout << "RTSP Port: " << config.rtspPort << std::endl;
+    if (config.audio.enable) {
+        std::cout << "Audio: " << config.audio.sampleRate << "Hz, "
+                  << config.audio.channels << " channel(s), "
+                  << config.audio.bitrate << " bps (FDK-AAC)" << std::endl;
+    }
     std::cout << std::endl;
 
     VideoPipeline pipeline;
@@ -253,8 +263,13 @@ bool runRtspMode(const VideoPipeline::Config& config) {
                       << "/" << stats.convertQueueSize
                       << "/" << stats.detectQueueSize
                       << "/" << stats.osdQueueSize
-                      << "/" << stats.h264QueueSize
-                      << " | Drop(enc/stream): " << stats.encodeDrop
+                      << "/" << stats.h264QueueSize;
+            if (config.audio.enable) {
+                std::cout << " | Aud: " << stats.audioCaptureFps
+                          << "/" << stats.audioEncodeFps
+                          << " (q:" << stats.audioQueueSize << ")";
+            }
+            std::cout << " | Drop(enc/stream): " << stats.encodeDrop
                       << "/" << stats.streamDrop
                       << " | Deli: " << stats.streamDelivered // Delivered
                       << "    " << std::flush;
@@ -292,6 +307,7 @@ int main(int argc, char* argv[]) {
     VideoFileManager::SegmentConfig segmentConfig;
     VideoFileManager::DiskConfig diskConfig;
     VideoFileManager::LoopConfig loopConfig;
+    AudioPipelineConfig audioConfig;  // default: enable=false
 #ifdef _WIN32
     CaptureBackend backend = CaptureBackend::DIRECTSHOW;
 #else
@@ -362,6 +378,16 @@ int main(int argc, char* argv[]) {
         } else if (arg == "--min-disk-space" && i + 1 < argc) {
             diskConfig.minFreeSpaceMB = std::stoi(argv[++i]);
             enableFileManagement = true;
+        } else if (arg == "--audio") {
+            audioConfig.enable = true;
+        } else if (arg == "--audio-device" && i + 1 < argc) {
+            audioConfig.deviceIndex = std::stoi(argv[++i]);
+        } else if (arg == "--audio-sample-rate" && i + 1 < argc) {
+            audioConfig.sampleRate = std::stoi(argv[++i]);
+        } else if (arg == "--audio-channels" && i + 1 < argc) {
+            audioConfig.channels = std::stoi(argv[++i]);
+        } else if (arg == "--audio-bitrate" && i + 1 < argc) {
+            audioConfig.bitrate = std::stoi(argv[++i]);
         } else if (arg == "--vfw") {
 #ifdef _WIN32
             backend = CaptureBackend::VFW;
@@ -397,6 +423,7 @@ int main(int argc, char* argv[]) {
         config.segmentConfig = segmentConfig;
         config.diskConfig = diskConfig;
         config.loopConfig = loopConfig;
+        config.audio = audioConfig;
         return runRtspMode(config) ? 0 : -1;
     } else {
         WebcamConfig config;

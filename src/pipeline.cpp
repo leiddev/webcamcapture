@@ -52,9 +52,20 @@ bool VideoPipeline::start(const Config& config) {
     if (!initEncoder()) {
         return false;
     }
+
+    // Audio pipeline must start BEFORE RTSP server (so we have ASC for SDP)
+    if (config.audio.enable) {
+        audioPipeline_ = std::make_unique<AudioPipeline>();
+        if (!audioPipeline_->start(config.audio)) {
+            std::cerr << "Warning: Failed to start audio pipeline, continuing without audio" << std::endl;
+            audioPipeline_.reset();
+        }
+    }
+
     if (!initStream()) {
         return false;
     }
+
     if (config_.enableRecord) {
         initRecord();
     }
@@ -120,11 +131,27 @@ bool VideoPipeline::initEncoder() {
 }
 
 bool VideoPipeline::initStream() {
+    std::vector<uint8_t> audioAsc;
+    int audioSampleRate = 0;
+    int audioChannels = 0;
+    unsigned audioBitrate = 0;
+
+    if (config_.audio.enable && audioPipeline_) {
+        audioAsc = audioPipeline_->getEncoder()->getAudioSpecificConfig();
+        audioSampleRate = audioPipeline_->getSampleRate();
+        audioChannels = config_.audio.channels;
+        audioBitrate = static_cast<unsigned>(config_.audio.bitrate);
+    }
+
     rtspServer_ = std::make_unique<RtspServer>();
     if (!rtspServer_->init(config_.rtspPort, encoder_->getSPS(), encoder_->getPPS(),
-                           config_.width, config_.height, config_.bitrate)) {
+                           config_.width, config_.height, config_.bitrate,
+                           audioAsc, audioSampleRate, audioChannels, audioBitrate)) {
         std::cerr << "Failed to initialize RTSP server" << std::endl;
         return false;
+    }
+    if (config_.audio.enable && audioPipeline_) {
+        rtspServer_->setAudioSource(audioPipeline_->getAacQueue());
     }
     rtspServer_->setVideoSource(&h264Queue_);
     rtspServer_->start();
@@ -169,6 +196,14 @@ void VideoPipeline::initRecord() {
             std::string mode = config_.enableFileManagement ? "managed" : "single";
             std::string fmt = (config_.recordFormat == WriterFormat::MPEGTS) ? "MPEG-TS" : "MP4";
             std::cout << fmt << " recording enabled (" << mode << "): " << filename << std::endl;
+
+            // Add audio track if audio is enabled
+            if (config_.audio.enable && audioPipeline_) {
+                writer_->addAudioTrack(
+                    audioPipeline_->getSampleRate(),
+                    config_.audio.channels,
+                    audioPipeline_->getEncoder()->getAudioSpecificConfig());
+            }
         }
     }
 }
@@ -185,6 +220,9 @@ void VideoPipeline::startThreads() {
     encodeThread_ = std::thread(&VideoPipeline::encodeLoop, this);
     if (config_.enableRecord && writer_) {
         recordThread_ = std::thread(&VideoPipeline::recordLoop, this);
+    }
+    if (config_.audio.enable && audioPipeline_ && writer_) {
+        audioRecordThread_ = std::thread(&VideoPipeline::audioRecordLoop, this);
     }
 }
 
@@ -212,6 +250,11 @@ void VideoPipeline::stopThreads() {
     if (osdThread_.joinable())        osdThread_.join();
     if (encodeThread_.joinable())     encodeThread_.join();
     if (recordThread_.joinable())     recordThread_.join();
+    if (audioRecordThread_.joinable()) audioRecordThread_.join();
+
+    if (audioPipeline_) {
+        audioPipeline_->stop();
+    }
 }
 
 void VideoPipeline::releaseResources() {
@@ -481,6 +524,30 @@ void VideoPipeline::recordLoop() {
     std::cout << "MP4 record thread stopped" << std::endl;
 }
 
+void VideoPipeline::audioRecordLoop() {
+    std::cout << "Audio record thread started" << std::endl;
+
+    AACFrameQueue* audioRecQ = audioPipeline_ ? audioPipeline_->getRecordAacQueue() : nullptr;
+    if (!audioRecQ) {
+        std::cout << "Audio record thread stopped (no queue)" << std::endl;
+        return;
+    }
+
+    while (running_) {
+        AACFrame frame;
+
+        if (!audioRecQ->pop(frame, kPopTimeoutMs)) {
+            continue;
+        }
+
+        if (writer_ && writer_->isRecording()) {
+            writer_->writeAudioFrame(frame);
+        }
+    }
+
+    std::cout << "Audio record thread stopped" << std::endl;
+}
+
 VideoPipeline::Stats VideoPipeline::getStats() {
     auto now = std::chrono::steady_clock::now();
     auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - lastFpsTime_).count();
@@ -511,6 +578,14 @@ VideoPipeline::Stats VideoPipeline::getStats() {
         auto* src = rtspServer_->getVideoSource();
         stats.streamDelivered = static_cast<int>(src->deliveredCount());
         stats.streamDrop      = static_cast<int>(src->dropCount());
+    }
+
+    // Audio stats
+    if (audioPipeline_ && audioPipeline_->isRunning()) {
+        auto audioStats = audioPipeline_->getStats();
+        stats.audioCaptureFps = audioStats.captureFps;
+        stats.audioEncodeFps = audioStats.encodeFps;
+        stats.audioQueueSize = audioStats.queueSize;
     }
 
     return stats;

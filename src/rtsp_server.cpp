@@ -6,6 +6,8 @@
 
 // live555 H.264 discrete framer (for individually delivered NAL units)
 #include "H264VideoStreamDiscreteFramer.hh"
+// live555 ADTS audio discrete framer
+#include "ADTSAudioStreamDiscreteFramer.hh"
 
 H264FramedSource::H264FramedSource(UsageEnvironment& env,
                                    FrameQueue<H264Encoder::EncodedFrame>* frameQueue)
@@ -212,12 +214,186 @@ char const* H264OnDemandServerMediaSubsession::getAuxSDPLine(RTPSink* rtpSink, F
     return auxSDPLine_.c_str();
 }
 
+// --- AACFramedSource implementation ---
+
+AACFramedSource::AACFramedSource(UsageEnvironment& env, FrameQueue<AACFrame>* frameQueue)
+    : FramedSource(env), frameQueue_(frameQueue), dropCount_(0), deliveredCount_(0) {
+}
+
+AACFramedSource::~AACFramedSource() {
+    if (nextTask() != nullptr) {
+        envir().taskScheduler().unscheduleDelayedTask(nextTask());
+        nextTask() = nullptr;
+    }
+}
+
+AACFramedSource* AACFramedSource::createNew(UsageEnvironment& env,
+                                            FrameQueue<AACFrame>* frameQueue) {
+    return new AACFramedSource(env, frameQueue);
+}
+
+void AACFramedSource::doGetNextFrame() {
+    deliverFrame();
+}
+
+void AACFramedSource::doStopGettingFrames() {
+    if (nextTask() != nullptr) {
+        envir().taskScheduler().unscheduleDelayedTask(nextTask());
+        nextTask() = nullptr;
+    }
+}
+
+void AACFramedSource::deliverFrame0(void* clientData) {
+    static_cast<AACFramedSource*>(clientData)->deliverFrame();
+}
+
+void AACFramedSource::deliverFrame() {
+    if (!isCurrentlyAwaitingData()) {
+        return;
+    }
+
+    if (!frameQueue_) {
+        handleClosure();
+        return;
+    }
+
+    // Non-blocking pop; retry shortly if no data
+    if (!frameQueue_->tryPop(currentFrame_)) {
+        nextTask() = envir().taskScheduler().scheduleDelayedTask(10 * 1000, deliverFrame0, this);
+        return;
+    }
+
+    // Flush backlog if queue is critically full (> 100 frames)
+    while (frameQueue_->size() > 100) {
+        AACFrame stale;
+        if (!frameQueue_->tryPop(stale)) break;
+        dropCount_++;
+    }
+
+    unsigned frameSize = static_cast<unsigned>(currentFrame_.size);
+
+    if (frameSize > fMaxSize) {
+        fFrameSize = fMaxSize;
+        fNumTruncatedBytes = frameSize - fMaxSize;
+    } else {
+        fFrameSize = frameSize;
+        fNumTruncatedBytes = 0;
+    }
+
+    if (fFrameSize > 0) {
+        memcpy(fTo, currentFrame_.data, fFrameSize);
+    }
+
+    // Calculate presentation time: pts is in milliseconds
+    gettimeofday(&fPresentationTime, nullptr);
+    // Duration per AAC frame: ~1024 samples / sampleRate seconds
+    fDurationInMicroseconds = 21333; // ~21.3ms at 48kHz (adjust per actual sample rate if needed)
+    currentFrame_.size = 0;
+
+    deliveredCount_++;
+    FramedSource::afterGetting(this);
+}
+
+// --- AACOnDemandServerMediaSubsession implementation ---
+
+AACOnDemandServerMediaSubsession::AACOnDemandServerMediaSubsession(
+    UsageEnvironment& env, StreamReplicator* replicator,
+    int sampleRate, int channels, unsigned estBitrate)
+    : OnDemandServerMediaSubsession(env, True),
+      replicator_(replicator), sampleRate_(sampleRate),
+      channels_(channels), estBitrate_(estBitrate) {
+}
+
+AACOnDemandServerMediaSubsession::~AACOnDemandServerMediaSubsession() {}
+
+AACOnDemandServerMediaSubsession* AACOnDemandServerMediaSubsession::createNew(
+    UsageEnvironment& env, StreamReplicator* replicator,
+    int sampleRate, int channels, unsigned estBitrate) {
+    return new AACOnDemandServerMediaSubsession(env, replicator, sampleRate, channels, estBitrate);
+}
+
+void AACOnDemandServerMediaSubsession::setAudioSpecificConfig(const std::vector<uint8_t>& asc) {
+    asc_ = asc;
+}
+
+FramedSource* AACOnDemandServerMediaSubsession::createNewStreamSource(
+    unsigned clientSessionId, unsigned& estBitrate) {
+    estBitrate = estBitrate_;
+
+    if (!replicator_) return nullptr;
+
+    FramedSource* replica = replicator_->createStreamReplica();
+
+    // Use ADTSAudioStreamDiscreteFramer to frame individual AAC access units
+    // configStr: 4-character hex string for the 2-byte AudioSpecificConfig
+    char ascHex[8];
+    if (asc_.size() == 2) {
+        snprintf(ascHex, sizeof(ascHex), "%02X%02X", asc_[0], asc_[1]);
+    } else {
+        snprintf(ascHex, sizeof(ascHex), "1210");  // fallback: 44100Hz mono AAC-LC
+    }
+    return ADTSAudioStreamDiscreteFramer::createNew(envir(), replica, ascHex);
+}
+
+RTPSink* AACOnDemandServerMediaSubsession::createNewRTPSink(
+    Groupsock* rtpGroupsock, unsigned char rtpPayloadTypeIfDynamic,
+    FramedSource* /*inputSource*/) {
+    // Use MPEG4GenericRTPSink for AAC-LC audio (RFC 3640 / RFC 3016)
+    // configString: hex representation of AudioSpecificConfig (2 bytes = 4 hex chars)
+    char ascHex[8];
+    if (asc_.size() == 2) {
+        snprintf(ascHex, sizeof(ascHex), "%02X%02X", asc_[0], asc_[1]);
+    } else {
+        snprintf(ascHex, sizeof(ascHex), "1210");  // fallback
+    }
+    return MPEG4GenericRTPSink::createNew(
+        envir(), rtpGroupsock,
+        rtpPayloadTypeIfDynamic,
+        static_cast<unsigned int>(estBitrate_),
+        "audio",
+        "AAC-hbr",
+        ascHex,
+        static_cast<unsigned int>(channels_));
+}
+
+char const* AACOnDemandServerMediaSubsession::getAuxSDPLine(RTPSink* rtpSink, FramedSource* /*inputSource*/) {
+    if (asc_.empty()) {
+        return OnDemandServerMediaSubsession::getAuxSDPLine(rtpSink, nullptr);
+    }
+
+    // Convert ASC bytes to hex string for SDP
+    char hexBuf[16];
+    char* cur = hexBuf;
+    for (size_t i = 0; i < asc_.size(); ++i) {
+        snprintf(cur, sizeof(hexBuf) - (cur - hexBuf), "%02X", asc_[i]);
+        cur += 2;
+    }
+
+    // Build SDP fmtp line for MPEG-4 generic audio
+    char* sdpbuf = new char[512];
+    snprintf(sdpbuf, 512,
+             "a=fmtp:97 streamtype=5; profile-level-id=1; "
+             "config=%s; "
+             "mode=AAC-hbr; "
+             "sizelength=13; "
+             "indexlength=3; "
+             "indexdeltalength=3\r\n",
+             hexBuf);
+    auxSDPLine_ = sdpbuf;
+    return auxSDPLine_.c_str();
+}
+
+// --- RtspServer implementation ---
+
 RtspServer::RtspServer()
     : env_(nullptr), rtspServer_(nullptr), session_(nullptr),
       videoSource_(nullptr), subsession_(nullptr), rtpSink_(nullptr),
-      frameQueue_(nullptr), rtspPort_(8554), running_(false), scheduler_(nullptr),
+      audioSource_(nullptr), audioReplicator_(nullptr), audioSubsession_(nullptr),
+      frameQueue_(nullptr), audioQueue_(nullptr),
+      rtspPort_(8554), running_(false), scheduler_(nullptr),
       eventLoopRunning_(false), eventLoopWatchVariable_(0), cleanupDone_(false),
-      width_(640), height_(480), estBitrate_(2000000) {
+      width_(640), height_(480), estBitrate_(2000000),
+      audioSampleRate_(0), audioChannels_(0), audioBitrate_(0) {
     replicator_ = nullptr;
 }
 
@@ -225,13 +401,22 @@ RtspServer::~RtspServer() {
     stop();
 }
 
-bool RtspServer::init(int port, const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps, int width, int height, unsigned estBitrate) {
+bool RtspServer::init(int port, const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps,
+                       int width, int height, unsigned estBitrate,
+                       const std::vector<uint8_t>& audioAsc,
+                       int audioSampleRate, int audioChannels, unsigned audioBitrate) {
     rtspPort_ = port;
     sps_ = sps;
     pps_ = pps;
     estBitrate_ = estBitrate;
     width_ = width;
     height_ = height;
+
+    // Audio configuration
+    audioAsc_ = audioAsc;
+    audioSampleRate_ = audioSampleRate;
+    audioChannels_ = audioChannels;
+    audioBitrate_ = audioBitrate;
 
     scheduler_ = BasicTaskScheduler::createNew();
     env_ = BasicUsageEnvironment::createNew(*scheduler_);
@@ -251,6 +436,10 @@ bool RtspServer::init(int port, const std::vector<uint8_t>& sps, const std::vect
 
 void RtspServer::setVideoSource(FrameQueue<H264Encoder::EncodedFrame>* queue) {
     frameQueue_ = queue;
+}
+
+void RtspServer::setAudioSource(FrameQueue<AACFrame>* queue) {
+    audioQueue_ = queue;
 }
 
 void RtspServer::start() {
@@ -278,10 +467,28 @@ void RtspServer::start() {
     session_ = ServerMediaSession::createNew(*env_, "live", "Camera Stream",
                                               "Live H264 Video Stream", True);
     session_->addSubsession(subsession_);
+
+    // If audio is configured, set up the audio subsession
+    if (audioQueue_ && !audioAsc_.empty() && audioSampleRate_ > 0 && audioChannels_ > 0) {
+        audioSource_ = AACFramedSource::createNew(*env_, audioQueue_);
+
+        audioReplicator_ = StreamReplicator::createNew(*env_, audioSource_, False);
+
+        audioSubsession_ = AACOnDemandServerMediaSubsession::createNew(
+            *env_, audioReplicator_, audioSampleRate_, audioChannels_, audioBitrate_);
+        audioSubsession_->setAudioSpecificConfig(audioAsc_);
+
+        session_->addSubsession(audioSubsession_);
+    }
+
     rtspServer_->addServerMediaSession(session_);
 
     char* url = rtspServer_->rtspURL(session_);
     std::cout << "Play video using: " << url << std::endl;
+    if (audioSubsession_) {
+        std::cout << "Audio is enabled: " << audioSampleRate_ << "Hz, "
+                  << audioChannels_ << " channel(s)" << std::endl;
+    }
     delete[] url;
 
     eventLoopWatchVariable_ = 0;
@@ -355,6 +562,23 @@ void RtspServer::cleanup() {
             // The RTSP server teardown above should normally prevent this case.
         }
         replicator_ = nullptr;
+    }
+
+    if (audioSource_) {
+        //Medium::close(audioSource_);
+        //audioSource_ = nullptr;
+    }
+
+    if (audioSubsession_) {
+        //Medium::close(audioSubsession_);
+        //audioSubsession_ = nullptr;
+    }
+
+    if (audioReplicator_) {
+        if (audioReplicator_->numReplicas() == 0) {
+            Medium::close(audioReplicator_);
+        }
+        audioReplicator_ = nullptr;
     }
 
     if (videoSource_) {

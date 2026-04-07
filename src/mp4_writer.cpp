@@ -9,9 +9,10 @@
 MP4IOCallbacks makeMp4Callbacks(IStorageDevice* dev);
 
 Mp4Writer::Mp4Writer()
-    : mp4File_(nullptr), videoTrack_(0),
+    : mp4File_(nullptr), videoTrack_(0), audioTrack_(0),
       width_(0), height_(0), fps_(0), timeScale_(90000), sampleDuration_(0),
-      recording_(false), initialized_(false) {
+      audioSampleRate_(0), audioChannels_(0), audioTimeScale_(0), audioSampleDuration_(0),
+      recording_(false), initialized_(false), audioInitialized_(false) {
 }
 
 Mp4Writer::~Mp4Writer() {
@@ -199,6 +200,68 @@ void Mp4Writer::writeFrame(const H264Encoder::EncodedFrame& frame) {
 
 void Mp4Writer::setRecording(bool recording) {
     recording_ = recording;
+}
+
+void Mp4Writer::addAudioTrack(int sampleRate, int channels, const std::vector<uint8_t>& asc) {
+    if (!initialized_ || !mp4File_ || audioInitialized_) return;
+
+    audioSampleRate_ = sampleRate;
+    audioChannels_ = channels;
+    audioAsc_ = asc;
+    audioTimeScale_ = static_cast<uint32_t>(sampleRate);
+    audioSampleDuration_ = 1024;  // AAC-LC always 1024 samples per frame
+
+    audioTrack_ = MP4AddAudioTrack(mp4File_, audioTimeScale_, audioSampleDuration_, 0);
+    if (audioTrack_ == MP4_INVALID_TRACK_ID) {
+        std::cerr << "Mp4Writer: Failed to add audio track" << std::endl;
+        return;
+    }
+
+    // Set audio track specific info (ESDS)
+    if (!asc.empty()) {
+        MP4SetTrackESConfiguration(mp4File_, audioTrack_, asc.data(), static_cast<uint32_t>(asc.size()));
+    }
+
+    audioInitialized_ = true;
+    std::cout << "Mp4Writer: Audio track added: " << sampleRate << "Hz, "
+              << channels << " ch" << std::endl;
+}
+
+void Mp4Writer::writeAudioFrame(const AACFrame& frame) {
+    if (!initialized_ || !recording_ || !mp4File_ || !audioInitialized_) return;
+    if (frame.data == nullptr || frame.size == 0) return;
+
+    // Skip ADTS header if present (7 bytes: syncword + header)
+    uint8_t* data = frame.data;
+    size_t size = frame.size;
+    size_t offset = 0;
+
+    // Check for ADTS header: 0xFF at start (sync word)
+    if (size >= 7 && data[0] == 0xFF && (data[1] & 0xF0) == 0xF0) {
+        // ADTS header present - skip 7 bytes
+        offset = 7;
+        size -= 7;
+    }
+
+    if (size == 0) return;
+
+    // Calculate PTS: frame.pts is in milliseconds
+    MP4Duration pts = static_cast<MP4Duration>(frame.pts);
+
+    std::lock_guard<std::mutex> lock(mutex_);
+    bool result = MP4WriteSample(
+        mp4File_,
+        audioTrack_,
+        data + offset,
+        static_cast<uint32_t>(size),
+        audioSampleDuration_,
+        0,
+        false  // AAC samples are not sync samples
+    );
+
+    if (!result) {
+        std::cerr << "Mp4Writer: Failed to write audio sample" << std::endl;
+    }
 }
 
 

@@ -10,6 +10,7 @@
 
 #include "video_writer.h"
 #include "buffered_storage.h"
+#include "aac_encoder.h"
 
 class MpegTsWriter : public VideoWriter {
 public:
@@ -24,6 +25,11 @@ public:
     bool isRecording() const override { return recording_; }
     bool isOpened() const override { return storage_ && storage_->isOpen(); }
 
+    // Audio track support
+    void addAudioTrack(int sampleRate, int channels,
+                       const std::vector<uint8_t>& asc) override;
+    void writeAudioFrame(const AACFrame& frame) override;
+
 private:
     void writeTsPacket(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);
     void writePesPacket(const uint8_t* nalData, size_t nalSize, int64_t pts, int64_t dts, bool keyframe);
@@ -32,6 +38,10 @@ private:
     void writeSection(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);
     void crc32(const uint8_t* data, size_t len, uint8_t out[4]);
 
+    // Audio TS/PES packet writing
+    void writeAudioPesPacket(const uint8_t* data, size_t size, int64_t pts);
+    void writeAudioTsPacket(const uint8_t* data, size_t size, bool payloadStart);
+
     void mediaWrite(const uint8_t* data, size_t len);
 
     static const size_t TS_PACKET_SIZE = 188;
@@ -39,6 +49,7 @@ private:
     static const uint16_t PAT_PID = 0x0000;
     static const uint16_t PMT_PID = 0x1000;
     static const uint16_t VIDEO_PID = 0x1001;
+    static const uint16_t AUDIO_PID = 0x1002;
 
     std::unique_ptr<BufferedStorageDevice> storage_;
     int width_ = 0;
@@ -49,6 +60,11 @@ private:
     uint16_t continuityCounter_[8192] = {};
     int64_t videoPtsOffset_ = 0;
     int framesSincePatPmt_ = 0;  // frames elapsed since last PAT/PMT write
+
+    // Audio support
+    int audioSampleRate_ = 0;
+    int audioChannels_ = 0;
+    bool audioInitialized_ = false;
 
     std::mutex mutex_;
 };

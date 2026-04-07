@@ -35,6 +35,8 @@ const uint16_t MpegTsWriter::PAT_PID;              // PAT PID (always 0x0000)
 const uint16_t MpegTsWriter::PMT_PID;              // PMT PID (user-configurable)
 // Video elementary stream PID
 const uint16_t MpegTsWriter::VIDEO_PID;            // Video stream PID
+// Audio elementary stream PID
+const uint16_t MpegTsWriter::AUDIO_PID;           // Audio stream PID
 
 MpegTsWriter::MpegTsWriter()
     : width_(0), height_(0), fps_(0),
@@ -151,6 +153,102 @@ void MpegTsWriter::setRecording(bool recording) {
     recording_ = recording;
 }
 
+void MpegTsWriter::addAudioTrack(int sampleRate, int channels,
+                                  const std::vector<uint8_t>& /*asc*/) {
+    if (!initialized_ || audioInitialized_) return;
+
+    audioSampleRate_ = sampleRate;
+    audioChannels_ = channels;
+    audioInitialized_ = true;
+
+    // Rewrite PAT/PMT to include audio stream
+    writePat();
+    writePmt();
+
+    std::cout << "MpegTsWriter: Audio track added: " << sampleRate << "Hz, "
+              << channels << " ch" << std::endl;
+}
+
+void MpegTsWriter::writeAudioFrame(const AACFrame& frame) {
+    if (!initialized_ || !recording_ || !isOpened() || !audioInitialized_) return;
+    if (frame.data == nullptr || frame.size == 0) return;
+
+    // Skip ADTS header if present (7 bytes)
+    uint8_t* data = frame.data;
+    size_t size = frame.size;
+    size_t offset = 0;
+    if (size >= 7 && data[0] == 0xFF && (data[1] & 0xF0) == 0xF0) {
+        offset = 7;
+        size -= 7;
+    }
+
+    if (size == 0) return;
+
+    int64_t pts = frame.pts;  // milliseconds
+    writeAudioPesPacket(data + offset, size, pts);
+}
+
+void MpegTsWriter::writeAudioPesPacket(const uint8_t* data, size_t size, int64_t pts) {
+    static const size_t MAX_PES_PAYLOAD = 65536;
+
+    // Split into multiple PES packets if needed
+    size_t offset = 0;
+    while (offset < size) {
+        size_t chunkSize = std::min(size - offset, MAX_PES_PAYLOAD - 13);
+        bool isFirst = (offset == 0);
+
+        uint8_t packetHeader[14];
+        packetHeader[0] = 0x00;
+        packetHeader[1] = 0x00;
+        packetHeader[2] = 0x01;
+        packetHeader[3] = 0xC0;  // audio stream ID
+
+        size_t thisChunkSize = chunkSize + 13;
+        packetHeader[4] = static_cast<uint8_t>(thisChunkSize >> 8);
+        packetHeader[5] = static_cast<uint8_t>(thisChunkSize & 0xFF);
+        packetHeader[6] = 0x80;
+        packetHeader[7] = 0x05;
+        uint64_t chunkPts = pts + static_cast<int64_t>(offset * pts / size);
+        packetHeader[8] = 0x20 | ((chunkPts >> 30) & 0x07);
+        packetHeader[9] = (chunkPts >> 22) & 0xFF;
+        packetHeader[10] = 0x01 | ((chunkPts >> 15) & 0x7F);
+        packetHeader[11] = (chunkPts >> 7) & 0xFF;
+        packetHeader[12] = 0x01 | ((chunkPts << 1) & 0x7F);
+
+        size_t remaining = size - offset;
+        size_t thisPktSize = std::min(chunkSize, remaining);
+        size_t writeSize = thisPktSize + 13;
+        if (writeSize > 65535) {
+            packetHeader[4] = 0x00;
+            packetHeader[5] = 0x00;
+        }
+
+        std::lock_guard<std::mutex> lock(mutex_);
+        writeAudioTsPacket(packetHeader, 13, isFirst);
+        writeAudioTsPacket(data + offset, thisPktSize, false);
+        offset += thisPktSize;
+    }
+}
+
+void MpegTsWriter::writeAudioTsPacket(const uint8_t* data, size_t size, bool payloadStart) {
+    size_t offset = 0;
+    while (offset < size) {
+        uint8_t packet[TS_PACKET_SIZE];
+        memset(packet, 0xFF, TS_PACKET_SIZE);
+
+        packet[0] = 0x47;
+        packet[1] = (payloadStart ? 0x40 : 0x00) | ((AUDIO_PID >> 8) & 0x1F);
+        packet[2] = AUDIO_PID & 0xFF;
+        packet[3] = 0x10 | (continuityCounter_[AUDIO_PID] & 0x0F);
+        continuityCounter_[AUDIO_PID] = (continuityCounter_[AUDIO_PID] + 1) & 0x0F;
+
+        size_t copy = std::min(size - offset, MAX_PAYLOAD_SIZE);
+        memcpy(packet + 4, data + offset, copy);
+        mediaWrite(packet, TS_PACKET_SIZE);
+        offset += copy;
+    }
+}
+
 void MpegTsWriter::writePat() {
     // PSI section structure:
     //   table_id(8) = 0x00
@@ -238,7 +336,23 @@ void MpegTsWriter::writePmt() {
     section[16] = 0x00;                                 // ES_info_length_lo = 0
     // bytes[17..20] = CRC (filled below)
 
-    writeSection(section, 17, PMT_PID, true);
+    // If audio is initialized, add audio stream entry (stream_type=0x0F for AAC)
+    size_t sectionSize = 17;
+    if (audioInitialized_) {
+        section[sectionSize++] = 0x0F;                                 // stream_type = AAC audio
+        section[sectionSize++] = 0xE0 | ((AUDIO_PID >> 8) & 0x1F);   // reserved=111, elementary_PID_hi
+        section[sectionSize++] = AUDIO_PID & 0xFF;                    // elementary_PID_lo
+        section[sectionSize++] = 0xF0;                                 // reserved=1111, ES_info_length_hi=000
+        section[sectionSize++] = 0x00;                                 // ES_info_length_lo = 0
+    }
+
+    // Rebuild section_length field with new size
+    size_t bodySize = sectionSize;  // from section[0] to last ES entry, before CRC
+    size_t sectionLength = bodySize + 4 - 3;  // body + CRC - 3 (section_length starts at byte 1, CRC is at end)
+    section[1] = 0xB0 | ((sectionLength >> 8) & 0x0F);
+    section[2] = sectionLength & 0xFF;
+
+    writeSection(section, sectionSize, PMT_PID, true);
 }
 
 void MpegTsWriter::writeSection(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart) {

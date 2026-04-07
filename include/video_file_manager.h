@@ -12,25 +12,6 @@
 #include "video_writer.h"
 #include "video_writer_factory.h"
 
-class VideoFileManager;
-
-class VideoWriterAdapter : public VideoWriter {
-public:
-    explicit VideoWriterAdapter(std::unique_ptr<VideoFileManager> manager);
-    ~VideoWriterAdapter() override;
-
-    bool init(const std::string& filename, int width, int height, int fps,
-              const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) override;
-    void close() override;
-    void writeFrame(const H264Encoder::EncodedFrame& frame) override;
-    void setRecording(bool recording) override;
-    bool isRecording() const override;
-    bool isOpened() const override;
-
-private:
-    std::unique_ptr<VideoFileManager> manager_;
-};
-
 class VideoFileManager {
 public:
     struct SegmentConfig {
@@ -112,6 +93,27 @@ private:
     static constexpr size_t MAX_BUFFER_SIZE = 500;
 
     mutable std::mutex mutex_;
+};
+
+class VideoWriterAdapter : public VideoWriter {
+public:
+    explicit VideoWriterAdapter(std::unique_ptr<VideoFileManager> manager);
+    ~VideoWriterAdapter() override;
+
+    bool init(const std::string& filename, int width, int height, int fps,
+              const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) override;
+    void close() override;
+    void writeFrame(const H264Encoder::EncodedFrame& frame) override;
+    void setRecording(bool recording) override;
+    bool isRecording() const override;
+    bool isOpened() const override;
+
+    void addAudioTrack(int sampleRate, int channels,
+                       const std::vector<uint8_t>& asc) override {}
+    void writeAudioFrame(const AACFrame& frame) override {}
+
+private:
+    std::unique_ptr<VideoFileManager> manager_;
 };
 
 #endif // VIDEO_FILE_MANAGER_H

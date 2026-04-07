@@ -1,0 +1,165 @@
+// Audio pipeline coordinator implementation
+#include "audio_pipeline.h"
+#include "aac_encoder.h"
+#include <iostream>
+#include <chrono>
+#include <ctime>
+#include <mutex>
+#include <cstring>
+
+AudioPipeline::AudioPipeline()
+    : running_(false), sampleRate_(44100) {
+    lastFpsTime_ = std::chrono::steady_clock::now();
+}
+
+AudioPipeline::~AudioPipeline() {
+    stop();
+}
+
+bool AudioPipeline::start(const AudioPipelineConfig& config) {
+    if (running_) {
+        return false;
+    }
+
+    config_ = config;
+    sampleRate_ = config.sampleRate;
+
+    captureQueue_.setBlocking(false);
+    aacQueue_.setBlocking(false);
+
+    // Create audio capture
+    capture_ = std::make_unique<AudioCapture>(config.deviceIndex);
+
+    // Configure sample rate and channels before opening
+    if (!capture_->setSampleRate(config.sampleRate)) {
+        std::cerr << "AudioPipeline: failed to set sample rate" << std::endl;
+        return false;
+    }
+    if (!capture_->setChannels(config.channels)) {
+        std::cerr << "AudioPipeline: failed to set channels" << std::endl;
+        return false;
+    }
+
+    if (!capture_->open(config.deviceIndex)) {
+        std::cerr << "AudioPipeline: failed to open audio capture" << std::endl;
+        return false;
+    }
+
+    std::cout << "Audio capture opened: " << config.sampleRate << "Hz, "
+              << config.channels << " channel(s), device " << config.deviceIndex << std::endl;
+
+    // Create AAC encoder using the factory function
+    encoder_ = createAACEncoder();
+    if (!encoder_->init(config.sampleRate, config.channels, config.bitrate)) {
+        std::cerr << "AudioPipeline: failed to initialize AAC encoder" << std::endl;
+        return false;
+    }
+
+    std::cout << "AAC encoder initialized: " << config.bitrate << " bps" << std::endl;
+
+    running_ = true;
+    audioRecordQueue_.setBlocking(false);
+    captureThread_ = std::thread(&AudioPipeline::audioCaptureLoop, this);
+    encodeThread_ = std::thread(&AudioPipeline::audioEncodeLoop, this);
+
+    return true;
+}
+
+void AudioPipeline::stop() {
+    if (!running_) {
+        return;
+    }
+
+    running_ = false;
+
+    captureQueue_.setBlocking(false);
+    aacQueue_.setBlocking(false);
+    audioRecordQueue_.setBlocking(false);
+
+    if (captureThread_.joinable()) captureThread_.join();
+    if (encodeThread_.joinable()) encodeThread_.join();
+
+    if (capture_) {
+        capture_->close();
+    }
+    if (encoder_) {
+        encoder_->close();
+    }
+}
+
+void AudioPipeline::audioCaptureLoop() {
+    std::cout << "Audio capture thread started" << std::endl;
+
+    while (running_) {
+        AudioFrame frame;
+
+        if (!capture_->read(frame)) {
+            // No frame available, short sleep to avoid busy loop
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            continue;
+        }
+
+        if (frame.empty()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            continue;
+        }
+
+        captureQueue_.tryPush(std::move(frame));
+        fpsCounters_[0]++;  // Capture counter
+    }
+
+    std::cout << "Audio capture thread stopped" << std::endl;
+}
+
+void AudioPipeline::audioEncodeLoop() {
+    std::cout << "Audio encode thread started" << std::endl;
+
+    while (running_) {
+        AudioFrame frame;
+
+        if (!captureQueue_.pop(frame, kPopTimeoutMs)) {
+            continue;
+        }
+
+        if (frame.empty()) {
+            continue;
+        }
+
+        // Encode the audio frame
+        AACFrame aacFrame = encoder_->encode(frame.data, frame.samples);
+
+        if (!aacFrame.empty()) {
+            // Drop if queue is critically full
+            while (aacQueue_.size() > 25) {
+                AACFrame dropped;
+                aacQueue_.tryPop(dropped);
+            }
+            // Push to both queues - push a copy to audioRecordQueue_ first, then move to aacQueue_
+            audioRecordQueue_.tryPush(AACFrame(aacFrame));
+            aacQueue_.tryPush(std::move(aacFrame));
+            fpsCounters_[1]++;  // Encode counter
+        }
+    }
+
+    std::cout << "Audio encode thread stopped" << std::endl;
+}
+
+AudioPipelineStats AudioPipeline::getStats() {
+    auto now = std::chrono::steady_clock::now();
+    auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - lastFpsTime_).count();
+
+    AudioPipelineStats stats = {};
+
+    if (elapsed > 0) {
+        stats.captureFps = static_cast<int>(fpsCounters_[0].load() / elapsed);
+        stats.encodeFps  = static_cast<int>(fpsCounters_[1].load() / elapsed);
+
+        fpsCounters_[0].store(0);
+        fpsCounters_[1].store(0);
+        lastFpsTime_ = now;
+    }
+
+    stats.queueSize = static_cast<int>(aacQueue_.size());
+
+    return stats;
+}

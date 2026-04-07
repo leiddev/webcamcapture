@@ -11,6 +11,7 @@
 #include <cstdint>
 
 #include "h264_encoder.h"
+#include "aac_encoder.h"
 
 #include "video_writer.h"
 #include "buffered_storage.h"
@@ -30,9 +31,15 @@ public:
 
     bool isOpened() const override { return mp4File_ != nullptr; }
 
+    // Audio track support
+    void addAudioTrack(int sampleRate, int channels,
+                       const std::vector<uint8_t>& asc) override;
+    void writeAudioFrame(const AACFrame& frame) override;
+
 private:
     void* mp4File_;
     uint32_t videoTrack_;
+    uint32_t audioTrack_;
 
     int width_;
     int height_;
@@ -40,8 +47,16 @@ private:
     uint32_t timeScale_;
     uint32_t sampleDuration_;
 
+    // Audio track info
+    int audioSampleRate_;
+    int audioChannels_;
+    int audioTimeScale_;
+    int audioSampleDuration_;
+    std::vector<uint8_t> audioAsc_;
+
     bool recording_;
     bool initialized_;
+    bool audioInitialized_;
 
     std::mutex mutex_;
     std::unique_ptr<BufferedStorageDevice> storage_;

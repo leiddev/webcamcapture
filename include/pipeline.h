@@ -19,6 +19,7 @@
 #include "face_detector.h"
 #include "video_writer_factory.h"
 #include "video_file_manager.h"
+#include "audio_pipeline.h"
 
 using YuvFrameQueue  = FrameQueue<std::vector<uint8_t>>;
 using H264FrameQueue = FrameQueue<H264Encoder::EncodedFrame>;
@@ -49,6 +50,9 @@ public:
         VideoFileManager::SegmentConfig segmentConfig;
         VideoFileManager::DiskConfig diskConfig;
         VideoFileManager::LoopConfig loopConfig;
+
+        // Audio configuration
+        AudioPipelineConfig audio;
     };
 
     struct Stats {
@@ -66,6 +70,10 @@ public:
         int encodeDrop = 0;
         int streamDelivered = 0;
         int streamDrop = 0;
+        // Audio stats
+        int audioCaptureFps = 0;
+        int audioEncodeFps = 0;
+        int audioQueueSize = 0;
     };
 
     VideoPipeline();
@@ -115,6 +123,7 @@ private:
     void osdLoop();
     void encodeLoop();
     void recordLoop();
+    void audioRecordLoop();
 
     std::unique_ptr<WebcamCapture> webcam_;
     std::unique_ptr<YuvConverter> converter_;
@@ -123,6 +132,7 @@ private:
     std::unique_ptr<H264Encoder> encoder_;
     std::unique_ptr<RtspServer> rtspServer_;
     std::unique_ptr<VideoWriter> writer_;
+    std::unique_ptr<AudioPipeline> audioPipeline_;
 
     FrameQueue<WebcamFrame> captureQueue_{ 10 };
     YuvFrameQueue  convertQueue_{ 10 };
@@ -140,6 +150,7 @@ private:
     std::thread osdThread_;
     std::thread encodeThread_;
     std::thread recordThread_;
+    std::thread audioRecordThread_;
 
     std::atomic<bool> running_;
 

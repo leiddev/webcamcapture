@@ -30,6 +30,7 @@ if(WIN32)
         src/webcam_factory.cpp
         src/vfw_capture.cpp
         src/directshow_capture.cpp
+        src/ds_audio_capture.cpp
     )
     target_link_libraries(webcam vfw32.lib comctl32.lib strmiids.lib uuid.lib)
 
@@ -40,8 +41,9 @@ else()
         src/webcam_interface.cpp 
         src/webcam_factory.cpp 
         src/v4l2_capture.cpp
+        src/alsa_capture.cpp
     )
-    target_link_libraries(webcam ${CMAKE_THREAD_LIBS_INIT})
+    target_link_libraries(webcam alsa-lib ${CMAKE_THREAD_LIBS_INIT})
 endif()
 
 # Add pipeline module
@@ -60,6 +62,8 @@ add_library(pipeline STATIC
     src/win32_storage.cpp
     src/buffered_storage.cpp
     src/video_file_manager.cpp
+    src/aac_encoder.cpp
+    src/audio_pipeline.cpp
 )
 
 if(UNIX)
@@ -76,11 +80,12 @@ endif()
 
 target_include_directories(webcam PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_include_directories(pipeline PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(pipeline x264 libyuv libjpeg live555 freetype libfacedetection mp4v2)
+target_link_libraries(pipeline x264 libyuv libjpeg live555 freetype libfacedetection mp4v2 fdk-aac)
+target_link_libraries(pipeline webcam)
 if(WIN32)
     target_link_libraries(pipeline ws2_32 shlwapi.lib)
 else()
-    target_link_libraries(pipeline rockchip-mpp alsa-lib fdk-aac dl z)
+    target_link_libraries(pipeline rockchip-mpp dl z)
 endif()
 target_compile_definitions(pipeline PRIVATE NO_OPENSSL LIVEMEDIA_API= MP4V2_USE_STATIC_LIB)
 

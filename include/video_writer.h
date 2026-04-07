@@ -7,6 +7,9 @@
 
 #include "h264_encoder.h"
 
+// Forward declaration to avoid circular dependency
+struct AACFrame;
+
 class VideoWriter {
 public:
     virtual ~VideoWriter() {}
@@ -17,6 +20,11 @@ public:
     virtual void setRecording(bool recording) = 0;
     virtual bool isRecording() const = 0;
     virtual bool isOpened() const = 0;
+
+    // Audio track support (optional)
+    virtual void addAudioTrack(int sampleRate, int channels,
+                              const std::vector<uint8_t>& asc) {}
+    virtual void writeAudioFrame(const AACFrame& frame) {}
 };
 
 #endif // VIDEO_WRITER_H
