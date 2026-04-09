@@ -154,13 +154,6 @@ bool VideoWriterAdapter::isOpened() const {
     return manager_ && manager_->isOpened();
 }
 
-void VideoWriterAdapter::addAudioTrack(int sampleRate, int channels,
-                                        const std::vector<uint8_t>& asc) {
-    if (manager_) {
-        manager_->addAudioTrack(sampleRate, channels, asc);
-    }
-}
-
 void VideoWriterAdapter::writeAudioFrame(const AACFrame& frame) {
     if (manager_) {
         manager_->writeAudioFrame(frame);
@@ -405,18 +398,6 @@ void VideoFileManager::setRecording(bool recording) {
     isRecording_.store(recording, std::memory_order_release);
     if (writer_) {
         writer_->setRecording(recording);
-    }
-}
-
-void VideoFileManager::addAudioTrack(int sampleRate, int channels,
-                                     const std::vector<uint8_t>& asc) {
-    audioSampleRate_ = sampleRate;
-    audioChannels_ = channels;
-    audioAsc_ = asc;
-    audioConfigured_ = true;
-
-    if (writer_) {
-        writer_->addAudioTrack(sampleRate, channels, asc);
     }
 }
 

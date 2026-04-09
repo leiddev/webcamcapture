@@ -24,10 +24,7 @@ public:
     virtual bool isRecording() const = 0;
     virtual bool isOpened() const = 0;
 
-    // Audio track support (optional)
-    virtual void addAudioTrack(int sampleRate, int channels,
-                              const std::vector<uint8_t>& asc) {}
-    virtual void writeAudioFrame(const AACFrame& frame) {}
+    virtual void writeAudioFrame(const AACFrame& frame) = 0;
 };
 
 #endif // VIDEO_WRITER_H

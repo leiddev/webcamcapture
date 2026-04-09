@@ -57,8 +57,6 @@ public:
 
     int getFileCount() const;
 
-    void addAudioTrack(int sampleRate, int channels,
-                       const std::vector<uint8_t>& asc);
     void writeAudioFrame(const AACFrame& frame);
 
 private:
@@ -123,9 +121,6 @@ public:
     void setRecording(bool recording) override;
     bool isRecording() const override;
     bool isOpened() const override;
-
-    void addAudioTrack(int sampleRate, int channels,
-                       const std::vector<uint8_t>& asc) override;
     void writeAudioFrame(const AACFrame& frame) override;
 
 private:

@@ -173,23 +173,6 @@ void MpegTsWriter::setRecording(bool recording) {
     recording_ = recording;
 }
 
-void MpegTsWriter::addAudioTrack(int sampleRate, int channels,
-                                  const std::vector<uint8_t>& /*asc*/) {
-    if (!initialized_ || audioInitialized_) return;
-
-    audioSampleRate_ = sampleRate;
-    audioChannels_ = channels;
-    audioInitialized_ = true;
-    audioFrameCount_.store(0);
-
-    // Rewrite PAT/PMT to include audio stream
-    writePat();
-    writePmt();
-
-    std::cout << "MpegTsWriter: Audio track added: " << sampleRate << "Hz, "
-              << channels << " ch" << std::endl;
-}
-
 void MpegTsWriter::writeAudioFrame(const AACFrame& frame) {
     if (!initialized_ || !recording_ || !isOpened() || !audioInitialized_) return;
     if (frame.data == nullptr || frame.size == 0) return;

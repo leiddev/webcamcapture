@@ -29,9 +29,6 @@ public:
     bool isRecording() const override { return recording_; }
     bool isOpened() const override { return storage_ && storage_->isOpen(); }
 
-    // Audio track support
-    void addAudioTrack(int sampleRate, int channels,
-                       const std::vector<uint8_t>& asc) override;
     void writeAudioFrame(const AACFrame& frame) override;
 
 private:

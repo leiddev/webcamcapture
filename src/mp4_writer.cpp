@@ -210,31 +210,6 @@ void Mp4Writer::setRecording(bool recording) {
     recording_ = recording;
 }
 
-void Mp4Writer::addAudioTrack(int sampleRate, int channels, const std::vector<uint8_t>& asc) {
-    if (!initialized_ || !mp4File_ || audioInitialized_) return;
-
-    audioSampleRate_ = sampleRate;
-    audioChannels_ = channels;
-    audioAsc_ = asc;
-    audioTimeScale_ = static_cast<uint32_t>(sampleRate);
-    audioSampleDuration_ = 1024;  // AAC-LC always 1024 samples per frame
-
-    audioTrack_ = MP4AddAudioTrack(mp4File_, audioTimeScale_, audioSampleDuration_, 0);
-    if (audioTrack_ == MP4_INVALID_TRACK_ID) {
-        std::cerr << "Mp4Writer: Failed to add audio track" << std::endl;
-        return;
-    }
-
-    // Set audio track specific info (ESDS)
-    if (!asc.empty()) {
-        MP4SetTrackESConfiguration(mp4File_, audioTrack_, asc.data(), static_cast<uint32_t>(asc.size()));
-    }
-
-    audioInitialized_ = true;
-    std::cout << "Mp4Writer: Audio track added: " << sampleRate << "Hz, "
-              << channels << " ch" << std::endl;
-}
-
 void Mp4Writer::writeAudioFrame(const AACFrame& frame) {
     if (!initialized_ || !recording_ || !mp4File_ || !audioInitialized_) return;
     if (frame.data == nullptr || frame.size == 0) return;
