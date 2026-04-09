@@ -44,6 +44,9 @@ public:
 
     bool init(const std::string& filename, int width, int height, int fps,
               const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps);
+    bool init(const std::string& filename, int width, int height, int fps,
+              const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps,
+              int audioSampleRate, int audioChannels, const std::vector<uint8_t>& audioAsc);
     void close();
 
     void writeFrame(const H264Encoder::EncodedFrame& frame);
@@ -112,6 +115,9 @@ public:
 
     bool init(const std::string& filename, int width, int height, int fps,
               const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) override;
+    bool init(const std::string& filename, int width, int height, int fps,
+              const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps,
+              int audioSampleRate, int audioChannels, const std::vector<uint8_t>& audioAsc) override;
     void close() override;
     void writeFrame(const H264Encoder::EncodedFrame& frame) override;
     void setRecording(bool recording) override;

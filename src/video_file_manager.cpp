@@ -118,6 +118,16 @@ bool VideoWriterAdapter::init(const std::string& filename, int width, int height
     return manager_->init(filename, width, height, fps, sps, pps);
 }
 
+bool VideoWriterAdapter::init(const std::string& filename, int width, int height, int fps,
+                              const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps,
+                              int audioSampleRate, int audioChannels, const std::vector<uint8_t>& audioAsc) {
+    if (!manager_) {
+        return false;
+    }
+
+    return manager_->init(filename, width, height, fps, sps, pps, audioSampleRate, audioChannels, audioAsc);
+}
+
 void VideoWriterAdapter::close() {
     if (manager_) {
         manager_->close();
@@ -169,6 +179,12 @@ VideoFileManager::~VideoFileManager() {
 
 bool VideoFileManager::init(const std::string& filename, int width, int height, int fps,
                             const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) {
+    return init(filename, width, height, fps, sps, pps, 0, 0, {});
+}
+
+bool VideoFileManager::init(const std::string& filename, int width, int height, int fps,
+                            const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps,
+                            int audioSampleRate, int audioChannels, const std::vector<uint8_t>& audioAsc) {
     if (isOpened_.load(std::memory_order_acquire)) {
         std::cerr << "VideoFileManager: Already initialized" << std::endl;
         return false;
@@ -180,6 +196,10 @@ bool VideoFileManager::init(const std::string& filename, int width, int height, 
     fps_ = fps;
     sps_ = sps;
     pps_ = pps;
+
+    audioSampleRate_ = audioSampleRate;
+    audioChannels_ = audioChannels;
+    audioAsc_ = audioAsc;
 
     // Ensure directory exists
     if (!config_.basePath.empty()) {
@@ -270,15 +290,10 @@ bool VideoFileManager::createNewFile() {
         return false;
     }
 
-    if (!writer_->init(fullPath, width_, height_, fps_, sps_, pps_)) {
+    if (!writer_->init(fullPath, width_, height_, fps_, sps_, pps_, audioSampleRate_, audioChannels_, audioAsc_)) {
         std::cerr << "VideoFileManager: Failed to init writer for: " << fullPath << std::endl;
         writer_.reset();
         return false;
-    }
-
-    // Re-add audio track if configured (needed for each new file segment)
-    if (audioConfigured_) {
-        writer_->addAudioTrack(audioSampleRate_, audioChannels_, audioAsc_);
     }
 
     // Reset state

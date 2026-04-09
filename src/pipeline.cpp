@@ -160,35 +160,56 @@ bool VideoPipeline::initStream() {
 
 void VideoPipeline::initRecord() {
     if (config_.enableRecord) {
-        std::string filename = "AUTO file name";
+        std::string filename = "file_name";
 
         if (config_.enableFileManagement) {
-            // Use VideoFileManager
             VideoFileManager::Config managerConfig;
             managerConfig.format = config_.recordFormat;
-            managerConfig.basePath = "./record";  // Use "record" directory
+            managerConfig.basePath = "./record";
             managerConfig.filenamePrefix = config_.recordFilename;
             managerConfig.segment = config_.segmentConfig;
             managerConfig.disk = config_.diskConfig;
             managerConfig.loop = config_.loopConfig;
             auto manager = std::make_unique<VideoFileManager>(managerConfig);
 
-            // Wrap VideoFileManager with adapter
             writer_ = std::make_unique<VideoWriterAdapter>(std::move(manager));
+            filename = config_.recordFilename;
 
-            if (!writer_->init(config_.recordFilename, config_.width, config_.height,
-                              config_.fps, encoder_->getSPS(), encoder_->getPPS())) {
-                std::cerr << "Failed to initialize VideoFileManager" << std::endl;
-                writer_.reset();
+            if (config_.audio.enable && audioPipeline_) {
+                if (!writer_->init(filename, config_.width, config_.height, config_.fps,
+                                  encoder_->getSPS(), encoder_->getPPS(),
+                                  audioPipeline_->getSampleRate(),
+                                  config_.audio.channels,
+                                  audioPipeline_->getEncoder()->getAudioSpecificConfig())) {
+                    std::cerr << "Failed to initialize video writer" << std::endl;
+                    writer_.reset();
+                }
+            } else {
+                if (!writer_->init(filename, config_.width, config_.height, config_.fps,
+                                  encoder_->getSPS(), encoder_->getPPS())) {
+                    std::cerr << "Failed to initialize video writer" << std::endl;
+                    writer_.reset();
+                }
             }
         } else {
-            // Original logic: single file recording
             writer_ = VideoWriterFactory::create(config_.recordFormat);
             filename = config_.recordFilename + ((config_.recordFormat == WriterFormat::MP4) ? ".mp4" : ".ts");
-            if (!writer_->init(filename, config_.width, config_.height,
-                              config_.fps, encoder_->getSPS(), encoder_->getPPS())) {
-                std::cerr << "Failed to initialize video writer" << std::endl;
-                writer_.reset();
+
+            if (config_.audio.enable && audioPipeline_) {
+                if (!writer_->init(filename, config_.width, config_.height, config_.fps,
+                                  encoder_->getSPS(), encoder_->getPPS(),
+                                  audioPipeline_->getSampleRate(),
+                                  config_.audio.channels,
+                                  audioPipeline_->getEncoder()->getAudioSpecificConfig())) {
+                    std::cerr << "Failed to initialize video writer" << std::endl;
+                    writer_.reset();
+                }
+            } else {
+                if (!writer_->init(filename, config_.width, config_.height, config_.fps,
+                                  encoder_->getSPS(), encoder_->getPPS())) {
+                    std::cerr << "Failed to initialize video writer" << std::endl;
+                    writer_.reset();
+                }
             }
         }
 
@@ -196,14 +217,6 @@ void VideoPipeline::initRecord() {
             std::string mode = config_.enableFileManagement ? "managed" : "single";
             std::string fmt = (config_.recordFormat == WriterFormat::MPEGTS) ? "MPEG-TS" : "MP4";
             std::cout << fmt << " recording enabled (" << mode << "): " << filename << std::endl;
-
-            // Add audio track if audio is enabled
-            if (config_.audio.enable && audioPipeline_) {
-                writer_->addAudioTrack(
-                    audioPipeline_->getSampleRate(),
-                    config_.audio.channels,
-                    audioPipeline_->getEncoder()->getAudioSpecificConfig());
-            }
         }
     }
 }
@@ -507,7 +520,7 @@ void VideoPipeline::encodeLoop() {
 }
 
 void VideoPipeline::recordLoop() {
-    std::cout << "MP4 record thread started" << std::endl;
+    std::cout << "Video record thread started" << std::endl;
 
     while (running_) {
         H264Encoder::EncodedFrame frame;
@@ -521,7 +534,7 @@ void VideoPipeline::recordLoop() {
         }
     }
 
-    std::cout << "MP4 record thread stopped" << std::endl;
+    std::cout << "Video record thread stopped" << std::endl;
 }
 
 void VideoPipeline::audioRecordLoop() {

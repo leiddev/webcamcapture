@@ -50,7 +50,14 @@ MpegTsWriter::~MpegTsWriter() {
 }
 
 bool MpegTsWriter::init(const std::string& filename, int width, int height, int fps,
-                        const std::vector<uint8_t>& /*sps*/, const std::vector<uint8_t>& /*pps*/) {
+                        const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) {
+    return init(filename, width, height, fps, sps, pps, 0, 0, {});
+}
+
+bool MpegTsWriter::init(const std::string& filename, int width, int height, int fps,
+                        const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps,
+                        int audioSampleRate, int audioChannels,
+                        const std::vector<uint8_t>& audioAsc) {
     if (initialized_) {
         std::cerr << "MpegTsWriter: Already initialized" << std::endl;
         return false;
@@ -67,6 +74,15 @@ bool MpegTsWriter::init(const std::string& filename, int width, int height, int 
     height_ = height;
     fps_ = fps;
 
+    // Initialize audio before writing PMT so the first PMT already includes audio stream
+    if (audioSampleRate > 0 && audioChannels > 0) {
+        audioSampleRate_ = audioSampleRate;
+        audioChannels_ = audioChannels;
+        audioAsc_ = audioAsc;
+        audioInitialized_ = true;
+        audioFrameCount_.store(0);
+    }
+
     writePat();
     writePmt();
 
@@ -74,7 +90,11 @@ bool MpegTsWriter::init(const std::string& filename, int width, int height, int 
     initialized_ = true;
 
     std::cout << "MpegTsWriter: Created MPEG-TS file: " << filename
-              << " (" << width << "x" << height << "@" << fps << ")" << std::endl;
+              << " (" << width << "x" << height << "@" << fps << ")";
+    if (audioInitialized_) {
+        std::cout << " [audio: " << audioSampleRate << "Hz, " << audioChannels << "ch]";
+    }
+    std::cout << std::endl;
 
     return true;
 }
@@ -99,7 +119,7 @@ void MpegTsWriter::writeFrame(const H264Encoder::EncodedFrame& frame) {
     if (!initialized_ || !recording_ || !isOpened()) {
         return;
     }
-
+    
     if (frame.data == nullptr || frame.size < 4) {
         return;
     }
@@ -160,6 +180,7 @@ void MpegTsWriter::addAudioTrack(int sampleRate, int channels,
     audioSampleRate_ = sampleRate;
     audioChannels_ = channels;
     audioInitialized_ = true;
+    audioFrameCount_.store(0);
 
     // Rewrite PAT/PMT to include audio stream
     writePat();
@@ -173,79 +194,147 @@ void MpegTsWriter::writeAudioFrame(const AACFrame& frame) {
     if (!initialized_ || !recording_ || !isOpened() || !audioInitialized_) return;
     if (frame.data == nullptr || frame.size == 0) return;
 
-    // Skip ADTS header if present (7 bytes)
+    // Check ADTS header
+    // The ADTS frame_length (bits 31-21 of bytes[3-4], big-endian) = 7 + payload_size.
     uint8_t* data = frame.data;
     size_t size = frame.size;
     size_t offset = 0;
     if (size >= 7 && data[0] == 0xFF && (data[1] & 0xF0) == 0xF0) {
-        offset = 7;
-        size -= 7;
+        // Extract actual AAC payload size from ADTS header.
+        // ADTS frame_length = ((data[3] & 0x03) << 11) | (data[4] << 3) | ((data[5] >> 5) & 0x07)
+        // This includes the 7-byte ADTS header itself.
+        uint32_t adtsFrameLength = ((static_cast<uint32_t>(data[3]) & 0x03) << 11) |
+                                   (static_cast<uint32_t>(data[4]) << 3) |
+                                   ((static_cast<uint32_t>(data[5]) >> 5) & 0x07);
+        // Use the minimum of ADTS frame length and the buffer size.
+        uint32_t aacPayloadSize = std::min(static_cast<uint32_t>(size), adtsFrameLength);
+        if (aacPayloadSize > 7) {
+            if (aacPayloadSize != size) {
+                // Malformed ADTS; skip the whole thing.
+                return;
+            }
+        } else {
+            // Malformed ADTS; skip the whole thing.
+            return;
+        }
     }
 
     if (size == 0) return;
 
-    int64_t pts = frame.pts;  // milliseconds
+    // Use frame count to derive PTS (matching video's approach).
+    // Each AAC frame carries 1024 samples; frameCount * 1024 * 1000 / sampleRate gives ms.
+    int64_t pts = (audioFrameCount_.load() * 1024LL * 1000LL) / audioSampleRate_;
+    audioFrameCount_++;
+    pts = frame.pts;
     writeAudioPesPacket(data + offset, size, pts);
 }
 
 void MpegTsWriter::writeAudioPesPacket(const uint8_t* data, size_t size, int64_t pts) {
-    static const size_t MAX_PES_PAYLOAD = 65536;
+    // PTS in 90kHz units
+    int64_t pts90k = (pts * 90LL) & 0x1FFFFFFFFLL;
 
-    // Split into multiple PES packets if needed
+    // Build PES header (14 bytes, MPEG-2 style with PTS only).
+    // PES_packet_length (bytes 4-5) counts ONLY bytes after byte 5
+    uint8_t pesHeader[14];
+    uint16_t pesPacketLength = static_cast<uint16_t>(8 + size);
+    pesHeader[0] = 0x00;
+    pesHeader[1] = 0x00;
+    pesHeader[2] = 0x01;
+    pesHeader[3] = 0xC0;                                       // audio stream ID (0xC0 + stream_id_extension, MPEG audio)
+    pesHeader[4] = static_cast<uint8_t>((pesPacketLength >> 8) & 0xFF);
+    pesHeader[5] = static_cast<uint8_t>(pesPacketLength & 0xFF);
+    pesHeader[6] = 0x80;                                       // MPEG-2 PES
+    pesHeader[7] = 0x80;                                       // PTS only (0b11000000)
+    pesHeader[8] = 0x05;                                       // PES_header_data_length = 5
+
+    // PTS encoding (ISO-13818-1, section 2.4.3.7)
+    pesHeader[9]  = (0x02 << 4) | ((pts90k >> 29) & 0x0E) | 0x01;
+    pesHeader[10] = (pts90k >> 22) & 0xFF;
+    pesHeader[11] = ((pts90k >> 14) & 0xFE) | 0x01;
+    pesHeader[12] = (pts90k >> 7) & 0xFF;
+    pesHeader[13] = ((pts90k << 1) & 0xFE) | 0x01;
+
+    // Write PES packet as TS packets (184-byte payloads)
+
+    // --- Split across 188-byte TS packets ---
+    // Rule: all intermediate TS packets get AFC=0x10 (payload only).
+    // The LAST TS packet gets AFC=0x30 + stuffing to fill exactly 188 bytes.
+    size_t pesOffset = 0;
     size_t offset = 0;
-    while (offset < size) {
-        size_t chunkSize = std::min(size - offset, MAX_PES_PAYLOAD - 13);
-        bool isFirst = (offset == 0);
+    while (pesOffset < 14 || offset < size) {
+        bool first = (pesOffset == 0 && offset == 0);
+        size_t pesHeaderLeft = 14 - pesOffset;
+        size_t dataLeft = size - offset;
+        size_t pesRemain = pesHeaderLeft + dataLeft;
+        size_t payloadSpace184 = MAX_PAYLOAD_SIZE;  // 184
+        size_t hdrBytes = 4;
+        size_t afcLen = 0;
+        uint8_t afc = 0x10;  // payload only
 
-        uint8_t packetHeader[14];
-        packetHeader[0] = 0x00;
-        packetHeader[1] = 0x00;
-        packetHeader[2] = 0x01;
-        packetHeader[3] = 0xC0;  // audio stream ID
-
-        size_t thisChunkSize = chunkSize + 13;
-        packetHeader[4] = static_cast<uint8_t>(thisChunkSize >> 8);
-        packetHeader[5] = static_cast<uint8_t>(thisChunkSize & 0xFF);
-        packetHeader[6] = 0x80;
-        packetHeader[7] = 0x05;
-        uint64_t chunkPts = pts + static_cast<int64_t>(offset * pts / size);
-        packetHeader[8] = 0x20 | ((chunkPts >> 30) & 0x07);
-        packetHeader[9] = (chunkPts >> 22) & 0xFF;
-        packetHeader[10] = 0x01 | ((chunkPts >> 15) & 0x7F);
-        packetHeader[11] = (chunkPts >> 7) & 0xFF;
-        packetHeader[12] = 0x01 | ((chunkPts << 1) & 0x7F);
-
-        size_t remaining = size - offset;
-        size_t thisPktSize = std::min(chunkSize, remaining);
-        size_t writeSize = thisPktSize + 13;
-        if (writeSize > 65535) {
-            packetHeader[4] = 0x00;
-            packetHeader[5] = 0x00;
+        if (pesRemain <= payloadSpace184 - 2) {
+            size_t afcOverhead = 2;  // length(1) + flags(1)
+            size_t stuffingNeeded = TS_PACKET_SIZE - hdrBytes - afcOverhead - pesRemain;
+            afcLen = afcOverhead + stuffingNeeded;
+            afc = 0x30;  // adaptation_field + payload
+            hdrBytes += afcLen;
+        }
+        else if (pesRemain == payloadSpace184 - 1) {
+            size_t afcOverhead = 2;  // length(1) + flags(1)
+            size_t stuffingNeeded = 2;
+            afcLen = afcOverhead + stuffingNeeded;
+            afc = 0x30;  // adaptation_field + payload
+            hdrBytes += afcLen;
+        }
+        else if (pesRemain == payloadSpace184) {
+            afcLen = 0;
+            afc = 0x10;  // payload only
+            hdrBytes += afcLen;
         }
 
-        std::lock_guard<std::mutex> lock(mutex_);
-        writeAudioTsPacket(packetHeader, 13, isFirst);
-        writeAudioTsPacket(data + offset, thisPktSize, false);
-        offset += thisPktSize;
-    }
-}
-
-void MpegTsWriter::writeAudioTsPacket(const uint8_t* data, size_t size, bool payloadStart) {
-    size_t offset = 0;
-    while (offset < size) {
         uint8_t packet[TS_PACKET_SIZE];
         memset(packet, 0xFF, TS_PACKET_SIZE);
 
         packet[0] = 0x47;
-        packet[1] = (payloadStart ? 0x40 : 0x00) | ((AUDIO_PID >> 8) & 0x1F);
+        packet[1] = (first ? 0x40 : 0x00) | ((AUDIO_PID >> 8) & 0x1F);
         packet[2] = AUDIO_PID & 0xFF;
-        packet[3] = 0x10 | (continuityCounter_[AUDIO_PID] & 0x0F);
+        packet[3] = afc | (continuityCounter_[AUDIO_PID] & 0x0F);
         continuityCounter_[AUDIO_PID] = (continuityCounter_[AUDIO_PID] + 1) & 0x0F;
 
-        size_t copy = std::min(size - offset, MAX_PAYLOAD_SIZE);
-        memcpy(packet + 4, data + offset, copy);
+        size_t payloadStart = hdrBytes;
+
+        // Build adaptation field (only on last packet when stuffing is needed)
+        if (afcLen > 0) {
+            packet[4] = static_cast<uint8_t>(afcLen - 1);
+            size_t afcDataPos = 5;
+            packet[afcDataPos++] = 0x00;  // flags: no PCR needed for audio
+            if (afcDataPos < 4 + afcLen) {
+                memset(packet + afcDataPos, 0xFF, 4 + afcLen - afcDataPos);
+            }
+            payloadStart = 4 + afcLen;
+        }
+
+        size_t copySpace = TS_PACKET_SIZE - payloadStart;
+        size_t written = 0;
+
+        // Copy PES header
+        if (pesOffset < 14) {
+            size_t hdrLeft = 14 - pesOffset;
+            size_t hdrCopy = std::min(hdrLeft, copySpace);
+            memcpy(packet + payloadStart + written, pesHeader + pesOffset, hdrCopy);
+            pesOffset += hdrCopy;
+            written += hdrCopy;
+        }
+
+        // Copy audio payload data
+        if (offset < size && written < copySpace) {
+            size_t dataLeft = size - offset;
+            size_t dataCopy = std::min(dataLeft, copySpace - written);
+            memcpy(packet + payloadStart + written, data + offset, dataCopy);
+            offset += dataCopy;
+            written += dataCopy;
+        }
+
         mediaWrite(packet, TS_PACKET_SIZE);
-        offset += copy;
     }
 }
 
@@ -336,23 +425,37 @@ void MpegTsWriter::writePmt() {
     section[16] = 0x00;                                 // ES_info_length_lo = 0
     // bytes[17..20] = CRC (filled below)
 
-    // If audio is initialized, add audio stream entry (stream_type=0x0F for AAC)
     size_t sectionSize = 17;
     if (audioInitialized_) {
-        section[sectionSize++] = 0x0F;                                 // stream_type = AAC audio
-        section[sectionSize++] = 0xE0 | ((AUDIO_PID >> 8) & 0x1F);   // reserved=111, elementary_PID_hi
-        section[sectionSize++] = AUDIO_PID & 0xFF;                    // elementary_PID_lo
-        section[sectionSize++] = 0xF0;                                 // reserved=1111, ES_info_length_hi=000
-        section[sectionSize++] = 0x00;                                 // ES_info_length_lo = 0
+        size_t ascSize = audioAsc_.empty() ? 0 : audioAsc_.size();
+        size_t esInfoSize = ascSize + 2;  // MPEG-4 Audio descriptor: tag(1) + length(1) + ASC
+
+        uint8_t newSection[32];
+        memcpy(newSection, section, sectionSize);
+
+        // Audio elementary stream entry (5 bytes)
+        newSection[sectionSize++] = 0x0F;                                // stream_type = AAC
+        newSection[sectionSize++] = 0xE0 | ((AUDIO_PID >> 8) & 0x1F);  // reserved(111), elementary_PID_hi
+        newSection[sectionSize++] = AUDIO_PID & 0xFF;                  // elementary_PID_lo
+        newSection[sectionSize++] = 0xF0 | ((esInfoSize >> 8) & 0x0F); // reserved(1111), ES_info_length_hi
+        newSection[sectionSize++] = static_cast<uint8_t>(esInfoSize);  // ES_info_length_lo
+
+        // ES_info: MPEG-4 Audio descriptor containing ASC
+        newSection[sectionSize++] = 0x0F;                               // descriptor_tag = MPEG-4 Audio
+        newSection[sectionSize++] = static_cast<uint8_t>(ascSize);      // descriptor_length
+        for (size_t i = 0; i < ascSize; ++i) {
+            newSection[sectionSize++] = audioAsc_[i];
+        }
+
+        // section_length field = body(from byte 3 to last ES entry) + CRC(4)
+        size_t sectionLength = sectionSize + 4 - 3;
+        newSection[1] = 0xB0 | ((sectionLength >> 8) & 0x0F);
+        newSection[2] = sectionLength & 0xFF;
+
+        writeSection(newSection, sectionSize, PMT_PID, true);
+    } else {
+        writeSection(section, sectionSize, PMT_PID, true);
     }
-
-    // Rebuild section_length field with new size
-    size_t bodySize = sectionSize;  // from section[0] to last ES entry, before CRC
-    size_t sectionLength = bodySize + 4 - 3;  // body + CRC - 3 (section_length starts at byte 1, CRC is at end)
-    section[1] = 0xB0 | ((sectionLength >> 8) & 0x0F);
-    section[2] = sectionLength & 0xFF;
-
-    writeSection(section, sectionSize, PMT_PID, true);
 }
 
 void MpegTsWriter::writeSection(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart) {

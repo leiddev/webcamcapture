@@ -19,6 +19,10 @@ public:
 
     bool init(const std::string& filename, int width, int height, int fps,
               const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) override;
+    bool init(const std::string& filename, int width, int height, int fps,
+              const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps,
+              int audioSampleRate, int audioChannels,
+              const std::vector<uint8_t>& audioAsc);
     void close() override;
     void writeFrame(const H264Encoder::EncodedFrame& frame) override;
     void setRecording(bool recording) override;
@@ -40,7 +44,6 @@ private:
 
     // Audio TS/PES packet writing
     void writeAudioPesPacket(const uint8_t* data, size_t size, int64_t pts);
-    void writeAudioTsPacket(const uint8_t* data, size_t size, bool payloadStart);
 
     void mediaWrite(const uint8_t* data, size_t len);
 
@@ -65,6 +68,8 @@ private:
     int audioSampleRate_ = 0;
     int audioChannels_ = 0;
     bool audioInitialized_ = false;
+    std::vector<uint8_t> audioAsc_;
+    std::atomic<int64_t> audioFrameCount_{0};  // frame counter for PTS derivation
 
     std::mutex mutex_;
 };

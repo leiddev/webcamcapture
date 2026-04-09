@@ -35,7 +35,7 @@ public:
         }
 
         // Set audio object type: MPEG-4 AAC LC (value = 2)
-        err = aacEncoder_SetParam(handle_, AACENC_AOT, static_cast<UINT>(2));
+        err = aacEncoder_SetParam(handle_, AACENC_AOT, AOT_AAC_LC);
         if (err != AACENC_OK) {
             std::cerr << "FDKAAC: AACENC_AOT failed, err=" << err << std::endl;
             aacEncClose(&handle_);
@@ -68,8 +68,8 @@ public:
             std::cerr << "FDKAAC: AACENC_CHANNELMODE failed, err=" << err << std::endl;
         }
 
-        // Set transport type: raw AAC (no ADTS header - we'll prepend it ourselves)
-        err = aacEncoder_SetParam(handle_, AACENC_TRANSMUX, static_cast<UINT>(0));
+        // Set transport type: ADTS header
+        err = aacEncoder_SetParam(handle_, AACENC_TRANSMUX, TT_MP4_ADTS);
         if (err != AACENC_OK) {
             std::cerr << "FDKAAC: AACENC_TRANSMUX failed, err=" << err << std::endl;
         }
@@ -154,7 +154,7 @@ public:
         int64_t pts = (frameCount_ * frameSize_ * 1000LL) / sampleRate_;
         frameCount_++;
 
-        // Copy encoded data (raw AAC, no ADTS header)
+        // Copy encoded data
         return AACFrame(outBuf_, static_cast<size_t>(outArgs.numOutBytes), pts);
     }
 

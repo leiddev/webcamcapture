@@ -21,6 +21,13 @@ Mp4Writer::~Mp4Writer() {
 
 bool Mp4Writer::init(const std::string& filename, int width, int height, int fps,
                      const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps) {
+    return init(filename, width, height, fps, sps, pps, 0, 0, {});
+}
+
+bool Mp4Writer::init(const std::string& filename, int width, int height, int fps,
+                     const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps,
+                     int audioSampleRate, int audioChannels,
+                     const std::vector<uint8_t>& audioAsc) {
     if (initialized_) {
         std::cerr << "Mp4Writer: Already initialized" << std::endl;
         return false;
@@ -30,12 +37,9 @@ bool Mp4Writer::init(const std::string& filename, int width, int height, int fps
     height_ = height;
     fps_ = fps;
 
-    // Calculate timescale and sample duration
-    // Use 90000 as timescale, which is common for H.264
     timeScale_ = 90000;
     sampleDuration_ = timeScale_ / fps;
 
-    // Create storage device with buffered writes
     storage_ = std::make_unique<BufferedStorageDevice>();
     if (!storage_->open(filename.c_str(), true, false)) {
         std::cerr << "Mp4Writer: Failed to open storage: " << filename << std::endl;
@@ -43,49 +47,31 @@ bool Mp4Writer::init(const std::string& filename, int width, int height, int fps
         return false;
     }
 
-    // Create MP4 file using callbacks
     MP4IOCallbacks callbacks = makeMp4Callbacks(storage_.get());
     mp4File_ = MP4CreateCallbacks(&callbacks, storage_.get(), 0);
     if (mp4File_ == MP4_INVALID_FILE_HANDLE) {
         std::cerr << "Mp4Writer: Failed to create MP4 file: " << filename << std::endl;
         mp4File_ = nullptr;
-        if (storage_) {
-            storage_->close();
-            storage_.reset();
-        }
+        if (storage_) { storage_->close(); storage_.reset(); }
         return false;
     }
 
-    // Add H.264 video track
-    // Extract AVCProfileIndication, profile_compat, AVCLevelIndication from SPS
-    uint8_t AVCProfileIndication = sps.size() >= 4 ? sps[1] : 77;  // Default Main Profile
+    uint8_t AVCProfileIndication = sps.size() >= 4 ? sps[1] : 77;
     uint8_t profile_compat = sps.size() >= 5 ? sps[2] : 0;
-    uint8_t AVCLevelIndication = sps.size() >= 6 ? sps[3] : 31;    // Default Level 3.1
+    uint8_t AVCLevelIndication = sps.size() >= 6 ? sps[3] : 31;
 
     videoTrack_ = MP4AddH264VideoTrack(
-        mp4File_,
-        timeScale_,
-        sampleDuration_,
-        width_,
-        height_,
-        AVCProfileIndication,
-        profile_compat,
-        AVCLevelIndication,
-        2  // sampleLenFieldSizeMinusOne (3-byte length field)
-    );
-
+        mp4File_, timeScale_, sampleDuration_,
+        width_, height_,
+        AVCProfileIndication, profile_compat, AVCLevelIndication, 2);
     if (videoTrack_ == MP4_INVALID_TRACK_ID) {
         std::cerr << "Mp4Writer: Failed to add H.264 video track" << std::endl;
         MP4Close(mp4File_, 0);
         mp4File_ = nullptr;
-        if (storage_) {
-            storage_->close();
-            storage_.reset();
-        }
+        if (storage_) { storage_->close(); storage_.reset(); }
         return false;
     }
 
-    // Write SPS and PPS
     if (!sps.empty()) {
         MP4AddH264SequenceParameterSet(mp4File_, videoTrack_, sps.data(), static_cast<uint16_t>(sps.size()));
     }
@@ -93,11 +79,33 @@ bool Mp4Writer::init(const std::string& filename, int width, int height, int fps
         MP4AddH264PictureParameterSet(mp4File_, videoTrack_, pps.data(), static_cast<uint16_t>(pps.size()));
     }
 
+    if (audioSampleRate > 0 && audioChannels > 0) {
+        audioSampleRate_ = audioSampleRate;
+        audioChannels_ = audioChannels;
+        audioAsc_ = audioAsc;
+        audioTimeScale_ = static_cast<uint32_t>(audioSampleRate);
+        audioSampleDuration_ = 1024;
+
+        audioTrack_ = MP4AddAudioTrack(mp4File_, audioTimeScale_, audioSampleDuration_, 0);
+        if (audioTrack_ == MP4_INVALID_TRACK_ID) {
+            std::cerr << "Mp4Writer: Failed to add audio track" << std::endl;
+        } else {
+            if (!audioAsc.empty()) {
+                MP4SetTrackESConfiguration(mp4File_, audioTrack_, audioAsc.data(), static_cast<uint32_t>(audioAsc.size()));
+            }
+            audioInitialized_ = true;
+        }
+    }
+
     recording_ = true;
     initialized_ = true;
 
     std::cout << "Mp4Writer: Created MP4 file: " << filename
-              << " (" << width << "x" << height << "@" << fps << ")" << std::endl;
+              << " (" << width << "x" << height << "@" << fps << ")";
+    if (audioInitialized_) {
+        std::cout << " [audio: " << audioSampleRate << "Hz, " << audioChannels << "ch]";
+    }
+    std::cout << std::endl;
 
     return true;
 }
