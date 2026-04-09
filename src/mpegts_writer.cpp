@@ -204,6 +204,8 @@ void MpegTsWriter::writeAudioFrame(const AACFrame& frame) {
 
     if (size == 0) return;
 
+    std::lock_guard<std::mutex> lock(mutex_);
+
     // Use frame count to derive PTS (matching video's approach).
     // Each AAC frame carries 1024 samples; frameCount * 1024 * 1000 / sampleRate gives ms.
     int64_t pts = (audioFrameCount_.load() * 1024LL * 1000LL) / audioSampleRate_;

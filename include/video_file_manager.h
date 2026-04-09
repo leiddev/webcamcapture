@@ -104,6 +104,7 @@ private:
     static constexpr size_t MAX_BUFFER_SIZE = 500;
 
     mutable std::mutex mutex_;
+    mutable std::mutex writeMutex_;
 };
 
 class VideoWriterAdapter : public VideoWriter {

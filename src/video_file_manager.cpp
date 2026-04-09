@@ -370,7 +370,8 @@ void VideoFileManager::writeFrame(const H264Encoder::EncodedFrame& frame) {
         }
     }
 
-    // Write frame
+    // Write frame with size tracking under mutex protection
+    std::lock_guard<std::mutex> lock(writeMutex_);
     if (writer_ && writer_->isRecording()) {
         writer_->writeFrame(frame);
         currentFileSize_ += frame.size;
@@ -408,8 +409,12 @@ void VideoFileManager::writeAudioFrame(const AACFrame& frame) {
     if (!isRecording_.load(std::memory_order_acquire)) {
         return;
     }
+
+    std::lock_guard<std::mutex> lock(writeMutex_);
+
     if (writer_->isRecording()) {
         writer_->writeAudioFrame(frame);
+        currentFileSize_ += frame.size;
     }
 }
 

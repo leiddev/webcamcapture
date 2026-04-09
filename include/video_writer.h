@@ -6,6 +6,7 @@
 #include <cstdint>
 
 #include "h264_encoder.h"
+#include "aac_encoder.h"
 
 // Forward declaration to avoid circular dependency
 struct AACFrame;
