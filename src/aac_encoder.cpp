@@ -3,6 +3,15 @@
 #include <iostream>
 #include <fdk-aac/aacenc_lib.h>
 
+// AAC-LC (Low Complexity) fixed frame size: 1024 samples per frame (AAC standard requirement)
+static constexpr int AAC_SAMPLES_PER_FRAME = 1024;
+
+// Input buffer size
+static constexpr int AAC_INPUT_BUF_SIZE = AAC_SAMPLES_PER_FRAME;
+
+// Output buffer size
+static constexpr int AAC_OUTPUT_BUF_SIZE = AAC_INPUT_BUF_SIZE;
+
 class FDKAACEncoder : public AACEncoder {
 public:
     FDKAACEncoder()
@@ -10,7 +19,7 @@ public:
         , sampleRate_(44100)
         , channels_(1)
         , bitrate_(128000)
-        , frameSize_(1024)
+        , frameSize_(AAC_SAMPLES_PER_FRAME)
         , frameCount_(0)
         , initialized_(false) {}
 
@@ -24,7 +33,7 @@ public:
         bitrate_ = bitrate;
 
         // frameSize for AAC-LC is always 1024 samples per frame
-        frameSize_ = 1024;
+        frameSize_ = AAC_SAMPLES_PER_FRAME;
 
         // Open the encoder - use 0 for encModules (all modules), maxChannels for channels
         AACENC_ERROR err = aacEncOpen(&handle_, 0, static_cast<UINT>(channels_));
@@ -100,13 +109,13 @@ public:
             return AACFrame();
         }
 
-        int samplesToEncode = (samples < 4096) ? samples : 4096;
+        int samplesToEncode = (samples < AAC_INPUT_BUF_SIZE) ? samples : AAC_INPUT_BUF_SIZE;
         for (int i = 0; i < samplesToEncode; ++i) {
             inBuf_[i] = static_cast<INT_PCM>(pcmData[i]);
         }
         // Zero out unused portion of input buffer for FDK-AAC stability
-        if (samplesToEncode < 4096) {
-            memset(inBuf_ + samplesToEncode, 0, (4096 - samplesToEncode) * sizeof(INT_PCM));
+        if (samplesToEncode < AAC_INPUT_BUF_SIZE) {
+            memset(inBuf_ + samplesToEncode, 0, (AAC_INPUT_BUF_SIZE - samplesToEncode) * sizeof(INT_PCM));
         }
 
         // Build input buffer descriptor (local, stack-allocated)
@@ -197,8 +206,8 @@ private:
     bool initialized_;
 
     // Persistent PCM and output buffers
-    INT_PCM inBuf_[4096];
-    UCHAR outBuf_[8192];
+    INT_PCM inBuf_[AAC_INPUT_BUF_SIZE];
+    UCHAR outBuf_[AAC_OUTPUT_BUF_SIZE];
 };
 
 // Factory-style creation
