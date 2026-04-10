@@ -44,13 +44,6 @@ private:
 
     void mediaWrite(const uint8_t* data, size_t len);
 
-    static const size_t TS_PACKET_SIZE = 188;
-    static const size_t MAX_PAYLOAD_SIZE = 184;
-    static const uint16_t PAT_PID = 0x0000;
-    static const uint16_t PMT_PID = 0x1000;
-    static const uint16_t VIDEO_PID = 0x1001;
-    static const uint16_t AUDIO_PID = 0x1002;
-
     std::unique_ptr<BufferedStorageDevice> storage_;
     int width_ = 0;
     int height_ = 0;
@@ -66,7 +59,6 @@ private:
     int audioChannels_ = 0;
     bool audioInitialized_ = false;
     std::vector<uint8_t> audioAsc_;
-    std::atomic<int64_t> audioFrameCount_{0};  // frame counter for PTS derivation
 
     std::mutex mutex_;
 };

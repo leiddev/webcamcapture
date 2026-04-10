@@ -28,15 +28,18 @@
 #include <algorithm>
 
 // MPEG-TS packet and payload constants
-const size_t MpegTsWriter::TS_PACKET_SIZE;         // Standard TS packet size (188 bytes)
-const size_t MpegTsWriter::MAX_PAYLOAD_SIZE;       // Maximum PES payload size
+static constexpr size_t TS_PACKET_SIZE = 188;         // Standard TS packet size (188 bytes)
+static constexpr size_t MAX_PAYLOAD_SIZE = 184;       // Maximum PES payload size
+
 // Program Association Table and Program Map Table PIDs
-const uint16_t MpegTsWriter::PAT_PID;              // PAT PID (always 0x0000)
-const uint16_t MpegTsWriter::PMT_PID;              // PMT PID (user-configurable)
+static constexpr uint16_t PAT_PID = 0x0000;           // PAT PID (always 0x0000)
+static constexpr uint16_t PMT_PID = 0x1000;           // PMT PID (user-configurable)
+
 // Video elementary stream PID
-const uint16_t MpegTsWriter::VIDEO_PID;            // Video stream PID
+static constexpr uint16_t VIDEO_PID = 0x1001;         // Video stream PID
+
 // Audio elementary stream PID
-const uint16_t MpegTsWriter::AUDIO_PID;           // Audio stream PID
+static constexpr uint16_t AUDIO_PID = 0x1002;         // Audio stream PID
 
 MpegTsWriter::MpegTsWriter()
     : width_(0), height_(0), fps_(0),
@@ -80,7 +83,6 @@ bool MpegTsWriter::init(const std::string& filename, int width, int height, int 
         audioChannels_ = audioChannels;
         audioAsc_ = audioAsc;
         audioInitialized_ = true;
-        audioFrameCount_.store(0);
     }
 
     writePat();
@@ -206,12 +208,7 @@ void MpegTsWriter::writeAudioFrame(const AACFrame& frame) {
 
     std::lock_guard<std::mutex> lock(mutex_);
 
-    // Use frame count to derive PTS (matching video's approach).
-    // Each AAC frame carries 1024 samples; frameCount * 1024 * 1000 / sampleRate gives ms.
-    int64_t pts = (audioFrameCount_.load() * 1024LL * 1000LL) / audioSampleRate_;
-    audioFrameCount_++;
-    pts = frame.pts;
-    writeAudioPesPacket(data + offset, size, pts);
+    writeAudioPesPacket(data + offset, size, frame.pts);
 }
 
 void MpegTsWriter::writeAudioPesPacket(const uint8_t* data, size_t size, int64_t pts) {

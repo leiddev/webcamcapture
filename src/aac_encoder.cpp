@@ -6,8 +6,8 @@
 // AAC-LC (Low Complexity) fixed frame size: 1024 samples per frame (AAC standard requirement)
 static constexpr int AAC_SAMPLES_PER_FRAME = 1024;
 
-// Input buffer size
-static constexpr int AAC_INPUT_BUF_SIZE = AAC_SAMPLES_PER_FRAME;
+// Input buffer size (for 2 channels max)
+static constexpr int AAC_INPUT_BUF_SIZE = AAC_SAMPLES_PER_FRAME * 2;
 
 // Output buffer size
 static constexpr int AAC_OUTPUT_BUF_SIZE = AAC_INPUT_BUF_SIZE;
