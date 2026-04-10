@@ -7,9 +7,10 @@ A cross-platform webcam capture application with real-time video processing pipe
 - **Real-time webcam capture** - Windows (DirectShow + VFW) and Linux (V4L2) support
 - **JPEG image capture** - Save snapshots manually or automatically
 - **H.264 encoding** - Hardware-accelerated video encoding via Rockchip MPP (Linux) or x264 (cross-platform)
+- **AAC audio encoding** - Real-time audio capture and encoding via ALSA (Linux) or WaveIn (Windows)
 - **YUV color space conversion** - Fast I420 conversion using libyuv
-- **RTSP streaming** - Built-in RTSP server for live video streaming
-- **MP4/MPEG-TS recording** - Save video stream to MP4 or MPEG-TS file (with mp4v2)
+- **RTSP streaming** - Built-in RTSP server for live video and audio streaming
+- **MP4/MPEG-TS recording** - Save video and audio stream to MP4 or MPEG-TS file (with mp4v2)
 - **Multi-threaded pipeline** - Optimized processing with separate capture, conversion, and encoding threads
 - **No OpenCV dependency** - Lightweight implementation using native APIs
 - **Face detection** - CNN-based face detection with bounding box overlay using libfacedetection
@@ -33,6 +34,8 @@ All third-party dependencies are integrated in `3rdparty/` and built automatical
 | freetype | Font rendering for OSD text |
 | libfacedetection | CNN-based face detection |
 | mp4v2 | MP4 file recording |
+| ALSA | Audio capture (Linux) |
+| fdk-aac | AAC audio encoding |
 
 ## Building
 
@@ -52,6 +55,7 @@ cmake --build . --config Release
 sudo apt-get update
 sudo apt-get install libomp-dev    # Required for libfacedetection OpenMP support
 sudo apt-get install nasm          # Required for x264 assembly code building
+sudo apt-get libasound2-plugins    # Required for ALSA (pulse plugin)
 
 # Build (rockchip-mpp hardware encoder is auto-built on Linux)
 mkdir build
@@ -108,6 +112,11 @@ Common options:
 - `--encoder <enc>` - Encoder type: `x264` (cross-platform, default) or `rockchip` (Linux, hardware-accelerated)
 - `--no-osd` - **Disable OSD overlay** (default: enabled)
 - `--detect` - **Enable face detection** with bounding box overlay (default: disabled)
+- `--audio` - **Enable audio capture** (default: disabled)
+- `--audio-device <idx>` - Audio device index (default: 0)
+- `--audio-sample-rate <hz>` - Audio sample rate (default: 44100)
+- `--audio-channels <n>` - Audio channels: 1=mono, 2=stereo (default: 1)
+- `--audio-bitrate <bps>` - Audio bitrate (default: 128000, FDK-AAC)
 - `--record [file]` - **Enable recording**, optional specify output filename (default: `record_<timestamp>.<format>`)
 - `--format <fmt>` - Recording format: `mp4` or `ts` (default: mp4)
 - `--help` - Show help
@@ -121,14 +130,26 @@ webcam_capture
 # RTSP mode at 1280x720@30fps with OSD disabled
 webcam_capture --rtsp --width 1280 --height 720 --fps 30 --no-osd
 
+# RTSP mode with audio capture (default: 44100Hz, mono, 128kbps FDK-AAC)
+webcam_capture --audio
+
+# RTSP mode with audio capture on specific device
+webcam_capture --audio --audio-device 1
+
+# RTSP mode with stereo audio at 16kHz and 128kbps
+webcam_capture --audio --audio-sample-rate 16000 --audio-channels 2 --audio-bitrate 128000
+
 # RTSP mode with Rockchip hardware encoder (Linux/Rockchip boards only)
 webcam_capture --rtsp --encoder rockchip
 
 # RTSP mode with Rockchip hardware encoder and MP4 recording
 webcam_capture --rtsp --encoder rockchip --record output
 
-# RTSP mode with MP4 recording
+# RTSP mode with MP4 recording (video only)
 webcam_capture --rtsp --record output
+
+# RTSP mode with audio and MP4 recording
+webcam_capture --audio --record output
 
 # RTSP mode with MPEG-TS recording
 webcam_capture --rtsp --record output --format ts
@@ -171,6 +192,18 @@ FrameQueue
 RTSP Server ←→ Video Writer (parallel)
     ↓              ↓
 Network       MP4/TS File
+
+Audio Pipeline (parallel)
+
+Audio Capture (ALSA/WaveIn)
+    ↓
+FrameQueue
+    ↓
+AACEncoder (FDK-AAC)
+    ↓
+FrameQueue
+    ├─→ RTSP Server (audio stream)
+    └─→ Video Writer (MP4/TS recording)
 ```
 
 ## DirectShow Backend (Windows)
