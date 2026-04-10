@@ -29,7 +29,7 @@ if(WIN32)
     target_sources(webcam_capture PRIVATE
         src/vfw_capture.cpp
         src/directshow_capture.cpp
-        src/ds_audio_capture.cpp
+        src/wavein_capture.cpp
     )
     target_link_libraries(webcam_capture vfw32.lib comctl32.lib strmiids.lib uuid.lib ws2_32 shlwapi.lib)
 
