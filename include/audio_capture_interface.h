@@ -1,5 +1,6 @@
-// Cross-platform audio capture interface
+// Cross-platform audio capture interfaces and data structures
 // Defines AudioFrame, AudioCaptureImpl (abstract), and AudioCapture (facade)
+// AudioCapture facade is implemented in audio_capture_interface.cpp
 #ifndef AUDIO_CAPTURE_H
 #define AUDIO_CAPTURE_H
 
@@ -110,6 +111,9 @@ protected:
 };
 
 // AudioCapture: public facade wrapping a platform-specific AudioCaptureImpl
+// Delegates all operations to the underlying backend (ALSA/WaveIn).
+// Provides a clean, backend-agnostic API for callers.
+// Implementation is in audio_capture_interface.cpp
 class AudioCapture {
 public:
     explicit AudioCapture(int deviceIndex = 0);

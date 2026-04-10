@@ -11,7 +11,7 @@
 #include <vector>
 #include <array>
 
-#include "audio_capture.h"
+#include "audio_capture_interface.h"
 #include "aac_encoder.h"
 #include "frame_queue.h"
 

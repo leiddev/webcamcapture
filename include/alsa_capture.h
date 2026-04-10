@@ -1,0 +1,33 @@
+// Linux ALSA audio capture implementation header
+#ifndef ALSA_CAPTURE_H
+#define ALSA_CAPTURE_H
+
+#include <string>
+#include "audio_capture_interface.h"
+#include <alsa/asoundlib.h>
+
+class ALSACapture : public AudioCaptureImpl {
+public:
+    explicit ALSACapture(int deviceIndex = 0);
+
+    ~ALSACapture() override;
+
+    bool open(int deviceIndex = 0) override;
+    void close() override;
+    bool read(AudioFrame& frame) override;
+    bool isOpened() const override;
+
+    bool setSampleRate(int sampleRate) override;
+    bool setChannels(int channels) override;
+
+    static int getDeviceCount();
+    static bool getDeviceInfo(int index, std::string& name, std::string& path);
+
+private:
+    snd_pcm_t* pcm_;
+    int sampleRate_;
+    int channels_;
+    int frameSize_;  // samples per channel per read
+};
+
+#endif  // ALSA_CAPTURE_H
