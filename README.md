@@ -242,6 +242,51 @@ Frames arrive as compressed `IMediaSample` buffers (e.g. MJPG, YUY2) and are pus
 
 If `ICaptureGraphBuilder2::RenderStream` fails to build the graph automatically, the code falls back to manual pin enumeration and `IGraphBuilder::Connect`.
 
+## Troubleshooting
+
+### ALSA: `Cannot open shared library libasound_module_conf_pulse.so`
+
+When running the program on Linux, you may encounter the following error:
+
+```
+ALSA lib ...: Cannot open shared library libasound_module_conf_pulse.so
+ALSA lib ...: Unknown PCM default
+```
+
+This occurs because the ALSA library used by the program cannot locate the PulseAudio plugin. Here are two solutions:
+
+**Method 1: Set the plugin directory via environment variable (temporary)**
+
+1. First, locate `libasound_module_conf_pulse.so` on your system:
+
+```bash
+find / -name libasound_module_conf_pulse.so 2>/dev/null
+```
+
+The output typically looks like:
+
+```
+/usr/lib/aarch64-linux-gnu/alsa-lib/libasound_module_conf_pulse.so
+```
+
+2. Run the program with the plugin directory specified:
+
+```bash
+ALSA_PLUGIN_DIR=/usr/lib/aarch64-linux-gnu/alsa-lib/ ./webcam_capture --device 1 --encoder rockchip --audio
+```
+
+**Method 2: Create symbolic links (permanent)**
+
+If you prefer not to set the environment variable every time, create symbolic links pointing to the system's ALSA plugins:
+
+```bash
+sudo mkdir -p <build-dir>/3rdparty/alsa-lib-install/lib/alsa-lib/
+sudo ln -s /usr/lib/aarch64-linux-gnu/alsa-lib/libasound_module_conf_pulse.so <build-dir>/3rdparty/alsa-lib-install/lib/alsa-lib/
+sudo ln -s /usr/lib/aarch64-linux-gnu/alsa-lib/libasound_module_pcm_pulse.so <build-dir>/3rdparty/alsa-lib-install/lib/alsa-lib/
+```
+
+Replace `<build-dir>` with your actual build directory, e.g. `build` or `out/build/x64-Debug`.
+
 ## License
 
 This project is for educational and personal use.
