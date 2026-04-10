@@ -24,18 +24,20 @@ A cross-platform webcam capture application with real-time video processing pipe
 
 All third-party dependencies are integrated in `3rdparty/` and built automatically via CMake ExternalProject:
 
-| Library | Purpose |
-|---------|---------|
-| libjpeg-turbo | JPEG encoding/decoding |
-| libyuv | YUV color space conversion |
-| x264 | H.264 software encoding (cross-platform) |
-| rockchip-mpp | H.264 hardware encoding (Linux/Rockchip only) |
-| live555 | RTSP streaming server |
-| freetype | Font rendering for OSD text |
-| libfacedetection | CNN-based face detection |
-| mp4v2 | MP4 file recording |
-| ALSA | Audio capture (Linux) |
-| fdk-aac | AAC audio encoding |
+
+| Library          | Purpose                                       |
+| ---------------- | --------------------------------------------- |
+| libjpeg-turbo    | JPEG encoding/decoding                        |
+| libyuv           | YUV color space conversion                    |
+| x264             | H.264 software encoding (cross-platform)      |
+| rockchip-mpp     | H.264 hardware encoding (Linux/Rockchip only) |
+| live555          | RTSP streaming server                         |
+| freetype         | Font rendering for OSD text                   |
+| libfacedetection | CNN-based face detection                      |
+| mp4v2            | MP4 file recording                            |
+| ALSA             | Audio capture (Linux)                         |
+| fdk-aac          | AAC audio encoding                            |
+
 
 ## Building
 
@@ -55,7 +57,7 @@ cmake --build . --config Release
 sudo apt-get update
 sudo apt-get install libomp-dev    # Required for libfacedetection OpenMP support
 sudo apt-get install nasm          # Required for x264 assembly code building
-sudo apt-get libasound2-plugins    # Required for ALSA (pulse plugin)
+sudo apt-get install libasound2-plugins    # Required for ALSA (pulse plugin)
 
 # Build (rockchip-mpp hardware encoder is auto-built on Linux)
 mkdir build
@@ -75,10 +77,12 @@ make
 
 ### Controls (JPEG mode)
 
-| Key | Action |
-|-----|--------|
+
+| Key | Action                     |
+| --- | -------------------------- |
 | `s` | Save current frame as JPEG |
-| `q` | Quit program |
+| `q` | Quit program               |
+
 
 ### Automatic Features
 
@@ -193,8 +197,10 @@ RTSP Server ←→ Video Writer (parallel)
     ↓              ↓
 Network       MP4/TS File
 
-Audio Pipeline (parallel)
+```
 
+## Audio Pipeline (parallel)
+```
 Audio Capture (ALSA/WaveIn)
     ↓
 FrameQueue
@@ -233,10 +239,12 @@ Frames arrive as compressed `IMediaSample` buffers (e.g. MJPG, YUY2) and are pus
 
 ### Format Support
 
-| Format | GUID | Notes |
-|--------|------|-------|
-| MJPG | MEDIASUBTYPE_MJPG | Preferred for USB cameras |
-| YUY2 | MEDIASUBTYPE_YUY2 | Uncompressed, higher bandwidth |
+
+| Format | GUID              | Notes                          |
+| ------ | ----------------- | ------------------------------ |
+| MJPG   | MEDIASUBTYPE_MJPG | Preferred for USB cameras      |
+| YUY2   | MEDIASUBTYPE_YUY2 | Uncompressed, higher bandwidth |
+
 
 ### Fallback
 
@@ -269,7 +277,7 @@ The output typically looks like:
 /usr/lib/aarch64-linux-gnu/alsa-lib/libasound_module_conf_pulse.so
 ```
 
-2. Run the program with the plugin directory specified:
+1. Run the program with the plugin directory specified:
 
 ```bash
 ALSA_PLUGIN_DIR=/usr/lib/aarch64-linux-gnu/alsa-lib/ ./webcam_capture --device 1 --encoder rockchip --audio
