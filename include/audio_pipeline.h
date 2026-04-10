@@ -14,6 +14,7 @@
 #include "audio_capture_interface.h"
 #include "aac_encoder.h"
 #include "frame_queue.h"
+#include "video_writer.h"
 
 using AACFrameQueue = FrameQueue<AACFrame>;
 
@@ -43,18 +44,20 @@ public:
     AudioPipelineStats getStats();
 
     AACFrameQueue* getAacQueue() { return &aacQueue_; }
-    AACFrameQueue* getRecordAacQueue() { return &audioRecordQueue_; }
     AACEncoder* getEncoder() { return encoder_.get(); }
     int getSampleRate() const { return sampleRate_; }
+
+    void attachWriter(VideoWriter* writer);
+    void detachWriter();
 
 private:
     void audioCaptureLoop();
     void audioEncodeLoop();
+    void audioRecordLoop_();
 
     std::unique_ptr<AudioCapture> capture_;
     std::unique_ptr<AACEncoder> encoder_;
 
-    // Factory to create the concrete AAC encoder
     std::unique_ptr<AACEncoder> createEncoder();
 
     FrameQueue<AudioFrame> captureQueue_{5};
@@ -63,14 +66,17 @@ private:
 
     std::thread captureThread_;
     std::thread encodeThread_;
+    std::thread recordThread_;
 
     std::atomic<bool> running_;
 
     AudioPipelineConfig config_;
     int sampleRate_;
 
-    std::array<std::atomic<int>, 2> fpsCounters_{};  // 0=Capture, 1=Encode
+    std::array<std::atomic<int>, 2> fpsCounters_{};
     std::chrono::steady_clock::time_point lastFpsTime_;
+
+    VideoWriter* writer_ = nullptr;
 
     static constexpr int kPopTimeoutMs = 100;
 };

@@ -123,7 +123,6 @@ private:
     void osdLoop();
     void encodeLoop();
     void recordLoop();
-    void audioRecordLoop();
 
     std::unique_ptr<WebcamCapture> webcam_;
     std::unique_ptr<YuvConverter> converter_;
@@ -150,7 +149,6 @@ private:
     std::thread osdThread_;
     std::thread encodeThread_;
     std::thread recordThread_;
-    std::thread audioRecordThread_;
 
     std::atomic<bool> running_;
 

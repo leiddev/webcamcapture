@@ -61,6 +61,9 @@ bool AudioPipeline::start(const AudioPipelineConfig& config) {
     audioRecordQueue_.setBlocking(false);
     captureThread_ = std::thread(&AudioPipeline::audioCaptureLoop, this);
     encodeThread_ = std::thread(&AudioPipeline::audioEncodeLoop, this);
+    if (writer_) {
+        recordThread_ = std::thread(&AudioPipeline::audioRecordLoop_, this);
+    }
 
     return true;
 }
@@ -78,6 +81,7 @@ void AudioPipeline::stop() {
 
     if (captureThread_.joinable()) captureThread_.join();
     if (encodeThread_.joinable()) encodeThread_.join();
+    if (recordThread_.joinable()) recordThread_.join();
 
     if (capture_) {
         capture_->close();
@@ -162,4 +166,34 @@ AudioPipelineStats AudioPipeline::getStats() {
     stats.queueSize = static_cast<int>(aacQueue_.size());
 
     return stats;
+}
+
+void AudioPipeline::attachWriter(VideoWriter* writer) {
+    writer_ = writer;
+    if (running_ && writer && !recordThread_.joinable()) {
+        recordThread_ = std::thread(&AudioPipeline::audioRecordLoop_, this);
+    }
+}
+
+void AudioPipeline::detachWriter() {
+    if (recordThread_.joinable()) {
+        recordThread_.join();
+    }
+    writer_ = nullptr;
+}
+
+void AudioPipeline::audioRecordLoop_() {
+    std::cout << "Audio record thread started" << std::endl;
+
+    while (running_) {
+        AACFrame frame;
+        if (!audioRecordQueue_.pop(frame, kPopTimeoutMs)) {
+            continue;
+        }
+        if (writer_ && writer_->isRecording()) {
+            writer_->writeAudioFrame(frame);
+        }
+    }
+
+    std::cout << "Audio record thread stopped" << std::endl;
 }
