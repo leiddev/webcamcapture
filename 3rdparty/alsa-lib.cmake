@@ -2,7 +2,7 @@
 
 if(UNIX)
     set(ALSA_BYPRODUCT
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/alsa-lib-install/lib/libasound.a
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/alsa-lib-install/lib/libasound.so
     )
 
     ExternalProject_Add(
@@ -30,8 +30,8 @@ if(UNIX)
             <SOURCE_DIR>/configure
                 --host=${CMAKE_C_COMPILER_TARGET}
                 --prefix=<INSTALL_DIR>
-                --enable-shared=no
-                --enable-static=yes
+                --enable-shared=yes
+                --enable-static=no
                 --disable-old-symbols
                 --disable-python
                 --with-librt=no
