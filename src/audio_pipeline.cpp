@@ -23,8 +23,9 @@ bool AudioPipeline::start(const AudioPipelineConfig& config) {
     config_ = config;
     sampleRate_ = config.sampleRate;
 
-    captureQueue_.setBlocking(false);
-    aacQueue_.setBlocking(false);
+    captureQueue_.setBlocking(true);
+    aacQueue_.setBlocking(true);
+    audioRecordQueue_.setBlocking(true);
 
     // Create audio capture
     capture_ = std::make_unique<AudioCapture>(config.deviceIndex);
@@ -57,7 +58,6 @@ bool AudioPipeline::start(const AudioPipelineConfig& config) {
     std::cout << "AAC encoder initialized: " << config.bitrate << " bps" << std::endl;
 
     running_ = true;
-    audioRecordQueue_.setBlocking(false);
     captureThread_ = std::thread(&AudioPipeline::audioCaptureLoop, this);
     encodeThread_ = std::thread(&AudioPipeline::audioEncodeLoop, this);
     if (writer_) {
