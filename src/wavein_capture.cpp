@@ -52,6 +52,9 @@ bool WaveInCapture::open(int /*deviceIndex*/) {
         return false;
     }
 
+    // Record the start time
+    startTimestamp_ = std::chrono::steady_clock::now();
+
     return true;
 }
 
@@ -105,8 +108,11 @@ bool WaveInCapture::read(AudioFrame& frame) {
     int16_t* data = new int16_t[samples * channels_];
     memcpy(data, buffer_, hdr.dwBytesRecorded);
 
-    int64_t timestampUs = 0;
-    frame = AudioFrame(data, samples, channels_, sampleRate_, timestampUs);
+    // Capture monotonic timestamp using steady_clock
+    auto currentTimestamp = std::chrono::steady_clock::now();
+    auto timestampUs = std::chrono::duration_cast<std::chrono::microseconds>(currentTimestamp - startTimestamp_);
+
+    frame = AudioFrame(data, samples, channels_, sampleRate_, timestampUs.count());
     delete[] data;
     return true;
 }

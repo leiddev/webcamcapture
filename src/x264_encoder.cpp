@@ -7,7 +7,7 @@
 
 X264Encoder::X264Encoder()
     : encoder_(nullptr), width_(0), height_(0), fps_(30), bitrate_(2000000),
-      initialized_(false), frameCount_(0), forceKeyFrame_(false) {
+      initialized_(false), forceKeyFrame_(false) {
     x264_picture_init(&picIn_);
     x264_picture_init(&picOut_);
     x264_param_default(&param_);
@@ -80,7 +80,6 @@ bool X264Encoder::init(int width, int height, int fps, int bitrate) {
 #endif
 
     initialized_ = true;
-    frameCount_ = 0;
 
     x264_nal_t* nals = nullptr;
     int nalCount = 0;
@@ -125,7 +124,7 @@ bool X264Encoder::extractSPS_PPS(x264_nal_t* nals, int nalCount) {
     return !sps_.empty() && !pps_.empty();
 }
 
-H264Encoder::EncodedFrame X264Encoder::encode(const uint8_t* i420Data) {
+H264Encoder::EncodedFrame X264Encoder::encode(const uint8_t* i420Data, int64_t timestampUs) {
     EncodedFrame frame;
 
     if (!initialized_ || !encoder_ || !i420Data) {
@@ -159,7 +158,7 @@ H264Encoder::EncodedFrame X264Encoder::encode(const uint8_t* i420Data) {
         picIn_.i_type = X264_TYPE_AUTO;
     }
 
-    picIn_.i_pts = frameCount_++;
+    picIn_.i_pts = timestampUs / 1000LL;
 
     x264_nal_t* nals = nullptr;
     int nalCount = 0;

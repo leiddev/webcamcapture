@@ -20,7 +20,6 @@ public:
         , channels_(1)
         , bitrate_(128000)
         , frameSize_(AAC_SAMPLES_PER_FRAME)
-        , frameCount_(0)
         , initialized_(false) {}
 
     ~FDKAACEncoder() override { close(); }
@@ -104,7 +103,7 @@ public:
         initialized_ = false;
     }
 
-    AACFrame encode(const int16_t* pcmData, int samples) override {
+    AACFrame encode(const int16_t* pcmData, int samples, int64_t timestampUs) override {
         if (!handle_ || !pcmData || samples <= 0) {
             return AACFrame();
         }
@@ -159,9 +158,7 @@ public:
             return AACFrame();
         }
 
-        // Calculate PTS in milliseconds
-        int64_t pts = (frameCount_ * frameSize_ * 1000LL) / sampleRate_;
-        frameCount_++;
+        int64_t pts = timestampUs / 1000LL;
 
         // Copy encoded data
         return AACFrame(outBuf_, static_cast<size_t>(outArgs.numOutBytes), pts);
@@ -202,7 +199,6 @@ private:
     int channels_;
     int bitrate_;
     int frameSize_;   // samples per encoded frame (always 1024 for AAC-LC)
-    int64_t frameCount_;
     bool initialized_;
 
     // Persistent PCM and output buffers

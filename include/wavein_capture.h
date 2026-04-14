@@ -3,6 +3,7 @@
 #define WAVEIN_CAPTURE_H
 
 #include <string>
+#include <chrono>
 #include "audio_capture_interface.h"
 #include <windows.h>
 #include <mmsystem.h>
@@ -32,6 +33,7 @@ private:
     int frameSize_;
     int16_t* buffer_;
     size_t bufferSize_;
+    std::chrono::steady_clock::time_point startTimestamp_;
 };
 
 #endif  // WAVEIN_CAPTURE_H

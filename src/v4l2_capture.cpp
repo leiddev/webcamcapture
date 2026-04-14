@@ -19,8 +19,11 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <chrono>
 #include "webcam_interface.h"
 #include "v4l2_capture.h"
+
+static std::chrono::steady_clock::time_point g_startTimestamp;
 
 // Convert PixelFormat enum to V4L2 fourcc pixel format
 static uint32_t pixelFormatToV4L2(PixelFormat fmt) {
@@ -328,6 +331,9 @@ bool V4L2Capture::setupBuffers() {
         if (useMplane) delete[] buf.m.planes;
     }
 
+    // Record the start time
+    g_startTimestamp = std::chrono::steady_clock::now();
+
     return true;
 }
 
@@ -387,6 +393,11 @@ bool V4L2Capture::grab() {
         buffers[buf.index].bytesused = buf.bytesused;
     }
 
+    // Capture monotonic timestamp using steady_clock
+    auto currentTimestamp = std::chrono::steady_clock::now();
+    auto timestampUs = std::chrono::duration_cast<std::chrono::microseconds>(currentTimestamp - g_startTimestamp);
+    buffers[buf.index].timestampUs = timestampUs.count();
+
     if (useMplane) delete[] buf.m.planes;
     return true;
 }
@@ -405,6 +416,7 @@ bool V4L2Capture::retrieve(WebcamFrame& frame) {
     frame.channels = 3;
     frame.isJpeg = isJpegData((uint8_t*)buf.start[0], buf.bytesused);
     frame.size = buf.bytesused;
+    frame.timestampUs = buf.timestampUs;
 
     struct v4l2_buffer qbuf;
     memset(&qbuf, 0, sizeof(qbuf));

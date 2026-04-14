@@ -4,7 +4,6 @@
 #include <iostream>
 #include <chrono>
 #include <ctime>
-#include <mutex>
 #include <cstring>
 
 AudioPipeline::AudioPipeline()
@@ -130,7 +129,7 @@ void AudioPipeline::audioEncodeLoop() {
         }
 
         // Encode the audio frame
-        AACFrame aacFrame = encoder_->encode(frame.data, frame.samples);
+        AACFrame aacFrame = encoder_->encode(frame.data, frame.samples, frame.timestampUs);
 
         if (!aacFrame.empty()) {
             // Drop if queue is critically full

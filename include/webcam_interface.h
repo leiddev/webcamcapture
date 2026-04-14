@@ -17,13 +17,14 @@ struct WebcamFrame {
     int height;
     int channels;
     size_t size;
+    int64_t timestampUs;  // capture timestamp in microseconds
     bool isJpeg;
 
-    WebcamFrame() : data(nullptr), width(0), height(0), channels(0), size(0), isJpeg(false) {}
+    WebcamFrame() : data(nullptr), width(0), height(0), channels(0), size(0), timestampUs(0), isJpeg(false) {}
 
     // Construct from raw buffer (allocates and copies data)
-    WebcamFrame(void* new_data, size_t size, int width, int height, int channels, bool isJpeg)
-        : data(nullptr), size(size), width(width), height(height), channels(channels), isJpeg(isJpeg) {
+    WebcamFrame(void* new_data, size_t size, int width, int height, int channels, int64_t timestampUs, bool isJpeg)
+        : data(nullptr), size(size), width(width), height(height), channels(channels), timestampUs(timestampUs), isJpeg(isJpeg) {
         data = new uint8_t[size];
         if (data) {
             memcpy(data, new_data, size);
@@ -32,7 +33,7 @@ struct WebcamFrame {
 
     // Copy constructor - deep copy
     WebcamFrame(const WebcamFrame& other)
-        : data(nullptr), size(0), width(other.width), height(other.height), channels(other.channels), isJpeg(other.isJpeg) {
+        : data(nullptr), size(0), width(other.width), height(other.height), channels(other.channels), timestampUs(other.timestampUs), isJpeg(other.isJpeg) {
         if (other.size > 0 && other.data != nullptr) {
             data = new uint8_t[other.size];
             memcpy(data, other.data, other.size);
@@ -42,7 +43,7 @@ struct WebcamFrame {
 
     // Move constructor
     WebcamFrame(WebcamFrame&& other) noexcept
-        : data(other.data), size(other.size), width(other.width), height(other.height), channels(other.channels), isJpeg(other.isJpeg){
+        : data(other.data), size(other.size), width(other.width), height(other.height), channels(other.channels), timestampUs(other.timestampUs), isJpeg(other.isJpeg){
         other.data = nullptr;
         other.size = 0;
     }
@@ -56,6 +57,7 @@ struct WebcamFrame {
             width = other.width;
             height = other.height;
             channels = other.channels;
+            timestampUs = other.timestampUs;
             isJpeg = other.isJpeg;
             if (other.size > 0 && other.data != nullptr) {
                 data = new uint8_t[other.size];
@@ -75,6 +77,7 @@ struct WebcamFrame {
             width = other.width;
             height = other.height;
             channels = other.channels;
+            timestampUs = other.timestampUs;
             isJpeg = other.isJpeg;
             other.data = nullptr;
             other.size = 0;

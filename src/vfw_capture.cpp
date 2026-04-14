@@ -15,6 +15,7 @@
 #include <memory>
 #include <atomic>
 #include <mutex>
+#include <chrono>
 #include "webcam_interface.h"
 #include "vfw_capture.h"
 
@@ -26,6 +27,7 @@ static std::mutex g_frameMutex;
 static std::atomic<bool> g_captureRunning{false};
 static HWND g_capWnd = nullptr;
 static FrameQueue<WebcamFrame>* g_frameQueue = nullptr;
+static std::chrono::steady_clock::time_point g_startTimestamp;
 
 // Convert PixelFormat enum to VFW fourcc
 static DWORD pixelFormatToFourcc(PixelFormat fmt) {
@@ -93,7 +95,11 @@ LRESULT CALLBACK FrameCallbackProc(HWND hWnd, LPVIDEOHDR lpVHdr) {
         bool isJpeg = isJpegData(lpVHdr->lpData, lpVHdr->dwBytesUsed);
         long actualSize = lpVHdr->dwBytesUsed;
 
-        WebcamFrame frame(lpVHdr->lpData, actualSize, 0, 0, 3, isJpeg);
+        // Capture monotonic timestamp using steady_clock
+        auto currentTimestamp = std::chrono::steady_clock::now();
+        auto timestampUs = std::chrono::duration_cast<std::chrono::microseconds>(currentTimestamp - g_startTimestamp);
+
+        WebcamFrame frame(lpVHdr->lpData, actualSize, 0, 0, 3, timestampUs.count(), isJpeg);
 
         if (g_frameQueue) {
           g_frameQueue->tryPush(std::move(frame));
@@ -202,6 +208,9 @@ bool VFWCapture::initCapture() {
         isConnected = false;
         return false;
     }
+
+    // Record the start time
+    g_startTimestamp = std::chrono::steady_clock::now();
 
     return true;
 }

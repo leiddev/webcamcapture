@@ -19,7 +19,7 @@ RockchipEncoder::RockchipEncoder()
     : ctx_(nullptr), mpi_(nullptr), cfg_(nullptr), bufGrp_(nullptr),
       frmBuf_(nullptr), pktBuf_(nullptr), hdrPkt_(nullptr),
       width_(0), height_(0), fps_(30), bitrate_(2000000),
-      frameCount_(0), forceKeyFrame_(false), initialized_(false) {}
+      forceKeyFrame_(false), initialized_(false) {}
 
 RockchipEncoder::~RockchipEncoder() {
     close();
@@ -166,7 +166,7 @@ void RockchipEncoder::close() {
     initialized_ = false;
 }
 
-H264Encoder::EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data) {
+H264Encoder::EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data, int64_t timestampUs) {
     EncodedFrame frame;
     if (!initialized_ || !i420Data) {
         return frame;
@@ -204,6 +204,8 @@ H264Encoder::EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data) {
 
     mpp_buffer_sync_begin(frmBuf_);
 
+    RK_S64 in_pts = timestampUs / 1000LL;
+
     // Build MppFrame and BIND the buffer to it
     MppFrame frm = nullptr;
     mpp_frame_init(&frm);
@@ -212,7 +214,7 @@ H264Encoder::EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data) {
     mpp_frame_set_hor_stride(frm, MPP_ALIGN(width_, 16));
     mpp_frame_set_ver_stride(frm, MPP_ALIGN(height_, 16));
     mpp_frame_set_fmt(frm, MPP_FMT_YUV420P);
-    mpp_frame_set_pts(frm, frameCount_);
+    mpp_frame_set_pts(frm, in_pts);
     mpp_frame_set_buffer(frm, frmBuf_);
 
     // Inject packet into encoder via frame metadata (matches mpi_enc_test flow)
@@ -256,7 +258,6 @@ H264Encoder::EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data) {
     }
     mpp_buffer_sync_end(frmBuf_);
     mpp_packet_deinit(&pkt);
-    frameCount_++;
     
     return frame;
 }

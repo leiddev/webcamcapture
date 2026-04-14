@@ -3,6 +3,7 @@
 #define ALSA_CAPTURE_H
 
 #include <string>
+#include <chrono>
 #include "audio_capture_interface.h"
 #include <alsa/asoundlib.h>
 
@@ -28,6 +29,7 @@ private:
     int sampleRate_;
     int channels_;
     int frameSize_;  // samples per channel per read
+    std::chrono::steady_clock::time_point startTimestamp_;
 };
 
 #endif  // ALSA_CAPTURE_H

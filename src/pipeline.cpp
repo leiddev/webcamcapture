@@ -316,17 +316,17 @@ void VideoPipeline::convertLoop() {
             continue;
         }
 
-        std::vector<uint8_t> yuvData(converter_->getOutputSize());
+        YuvData yuvData(std::vector<uint8_t>(converter_->getOutputSize()), frame.timestampUs);
 
         bool success = false;
         if (frame.isJpeg) {
-            success = converter_->convertJpegToI420(frame.data, frame.size, yuvData.data());
+            success = converter_->convertJpegToI420(frame.data, frame.size, yuvData.data_ptr());
         } else {
             if (config_.width * config_.height * 3 > frame.size) {
                 std::cout << "Error RGB24 frame size: " << frame.size << std::endl;
                 continue;
             }
-            success = converter_->convertRgbToI420(frame.data, yuvData.data());
+            success = converter_->convertRgbToI420(frame.data, yuvData.data_ptr());
         }
 
         if (!success) {
@@ -368,16 +368,16 @@ void VideoPipeline::detectLoop() {
     std::vector<FaceRectangle> faces;
 
     while (running_) {
-        std::vector<uint8_t> yuvData;
+        YuvData yuvData;
 
         if (!convertQueue_.pop(yuvData, kPopTimeoutMs)) {
             continue;
         }
-    
+
         if (++frameCount % detectInterval == 0) {
-            const uint8_t* yPlane = yuvData.data();
-            const uint8_t* uPlane = yuvData.data() + ySize;
-            const uint8_t* vPlane = yuvData.data() + ySize + uvSize;
+            const uint8_t* yPlane = yuvData.data_ptr();
+            const uint8_t* uPlane = yuvData.data_ptr() + ySize;
+            const uint8_t* vPlane = yuvData.data_ptr() + ySize + uvSize;
 
             libyuv::I420Scale(yPlane, width,
               uPlane, width >> 1,
@@ -426,7 +426,7 @@ void VideoPipeline::osdLoop() {
     time_t last = 0;
 
     while (running_) {
-        std::vector<uint8_t> yuvData;
+        YuvData yuvData;
 
         if (config_.enableDetect) {
             if (!detectQueue_.pop(yuvData, kPopTimeoutMs)) {
@@ -468,7 +468,7 @@ void VideoPipeline::osdLoop() {
         }
 
         if (needRender) osdRenderer_->render();
-        osdRenderer_->overlayToI420(yuvData.data(), config_.width, config_.height);
+        osdRenderer_->overlayToI420(yuvData.data_ptr(), config_.width, config_.height);
 
         osdQueue_.tryPush(std::move(yuvData));
         fpsCounters_[StageIdx::Osd]++;
@@ -481,7 +481,7 @@ void VideoPipeline::encodeLoop() {
     std::cout << "Encode thread started" << std::endl;
 
     while (running_) {
-        std::vector<uint8_t> yuvData;
+        YuvData yuvData;
 
         if (config_.enableOsd) {
             if (!osdQueue_.pop(yuvData, kPopTimeoutMs)) {
@@ -497,7 +497,7 @@ void VideoPipeline::encodeLoop() {
             }
         }
 
-        auto nal = encoder_->encode(yuvData.data());
+        auto nal = encoder_->encode(yuvData.data_ptr(), yuvData.timestampUs);
 
         // Drop the oldest NAL only when the queue is critically full (> 25/30).
         // A small backlog is normal; only discard under sustained back-pressure.
@@ -527,7 +527,7 @@ void VideoPipeline::recordLoop() {
         if (!recordQueue_.pop(frame, kPopTimeoutMs)) {
             continue;
         }
-
+        
         if (writer_ && writer_->isRecording()) {
             writer_->writeFrame(frame);
         }

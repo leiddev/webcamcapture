@@ -14,6 +14,7 @@
 #include <memory>
 #include <atomic>
 #include <mutex>
+#include <chrono>
 #include <initguid.h>
 #include "webcam_interface.h"
 #include "directshow_capture.h"
@@ -28,6 +29,7 @@ DEFINE_GUID(MEDIASUBTYPE_MJPG, 0x47504a4d, 0x0000, 0x0010, 0x80, 0x00, 0x00, 0xa
 static std::mutex g_frameMutex;
 static std::atomic<bool> g_captureRunning{false};
 static FrameQueue<WebcamFrame>* g_frameQueue = nullptr;
+static std::chrono::steady_clock::time_point g_startTimestamp;
 
 // Convert PixelFormat enum to DirectShow media subtype GUID
 static GUID PixelFormatToSubtype(PixelFormat fmt) {
@@ -380,7 +382,12 @@ STDMETHODIMP FrameSinkInputPin::Receive(IMediaSample* pSample) {
     bool isJpeg = (m_mt.subtype == MEDIASUBTYPE_MJPG) ||
                   (len > 2 && pData[0] == 0xFF && pData[1] == 0xD8);
     std::lock_guard<std::mutex> lock(g_frameMutex);
-    WebcamFrame frame(pData, (size_t)len, 0, 0, 3, isJpeg);
+
+    // Capture monotonic timestamp using steady_clock
+    auto currentTimestamp = std::chrono::steady_clock::now();
+    auto timestampUs = std::chrono::duration_cast<std::chrono::microseconds>(currentTimestamp - g_startTimestamp);
+
+    WebcamFrame frame(pData, (size_t)len, 0, 0, 3, timestampUs.count(), isJpeg);
     if (g_frameQueue)
         g_frameQueue->tryPush(std::move(frame));
     return S_OK;
@@ -837,6 +844,10 @@ bool DirectShowCapture::initCapture() {
     isConnected = true;
     std::cout << "DirectShow: Graph ready, format " << PixelFormatToString(pixelFormat) << " " << width << "x"
               << height << std::endl;
+    
+    // Record the start time
+    g_startTimestamp = std::chrono::steady_clock::now();
+
     return true;
 }
 

@@ -97,7 +97,7 @@ public:
     virtual bool init(int width, int height, int fps = 30, int bitrate = 2000000) = 0;
     virtual void close() = 0;
 
-    virtual EncodedFrame encode(const uint8_t* i420Data) = 0;
+    virtual EncodedFrame encode(const uint8_t* i420Data, int64_t timestampUs = 0) = 0;
 
     virtual std::vector<uint8_t> getSPS() const = 0;
     virtual std::vector<uint8_t> getPPS() const = 0;

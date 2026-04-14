@@ -97,6 +97,10 @@ bool ALSACapture::open(int deviceIndex) {
     }
 
     pcm_ = pcm_handle;
+
+    // Record the start time
+    startTimestamp_ = std::chrono::steady_clock::now();
+
     return true;
 }
 
@@ -131,8 +135,11 @@ bool ALSACapture::read(AudioFrame& frame) {
     } else if (err != frameSize_) {
     }
 
-    int64_t timestampUs = 0;
-    frame = AudioFrame(buffer, err, channels_, sampleRate_, timestampUs);
+    // Capture monotonic timestamp using steady_clock
+    auto currentTimestamp = std::chrono::steady_clock::now();
+    auto timestampUs = std::chrono::duration_cast<std::chrono::microseconds>(currentTimestamp - startTimestamp_);
+
+    frame = AudioFrame(buffer, err, channels_, sampleRate_, timestampUs.count());
     delete[] buffer;
     return true;
 }

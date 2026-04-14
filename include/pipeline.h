@@ -20,8 +20,9 @@
 #include "video_writer_factory.h"
 #include "video_file_manager.h"
 #include "audio_pipeline.h"
+#include "yuv_data.h"
 
-using YuvFrameQueue  = FrameQueue<std::vector<uint8_t>>;
+using YuvFrameQueue  = FrameQueue<YuvData>;
 using H264FrameQueue = FrameQueue<H264Encoder::EncodedFrame>;
 
 class VideoPipeline {

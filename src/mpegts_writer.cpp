@@ -495,7 +495,7 @@ void MpegTsWriter::writePesPacket(const uint8_t* nalData, size_t nalSize,
 
     // PTS in 90kHz units.  pts is in encoder frame-count units;
     // each frame occupies 90000/fps time base units.
-    int64_t pts90k = (pts * 90000LL / fps_) & 0x1FFFFFFFFLL;
+    int64_t pts90k = (pts * 90LL) & 0x1FFFFFFFFLL;
 
     uint8_t pesHdr[14];
     pesHdr[0] = 0x00;

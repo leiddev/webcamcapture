@@ -18,7 +18,7 @@ public:
     bool init(int width, int height, int fps = 30, int bitrate = 2000000) override;
     void close() override;
 
-    EncodedFrame encode(const uint8_t* i420Data) override;
+    EncodedFrame encode(const uint8_t* i420Data, int64_t timestampUs = 0) override;
 
     std::vector<uint8_t> getSPS() const override { return sps_; }
     std::vector<uint8_t> getPPS() const override { return pps_; }
@@ -45,7 +45,6 @@ private:
     int height_;
     int fps_;
     int bitrate_;
-    int frameCount_;
     bool forceKeyFrame_;
     bool initialized_;
 

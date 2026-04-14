@@ -7,7 +7,6 @@
 #include <atomic>
 #include <memory>
 #include <condition_variable>
-#include <mutex>
 #include <vector>
 #include <array>
 

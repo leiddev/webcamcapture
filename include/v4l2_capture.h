@@ -46,6 +46,7 @@ private:
     size_t length[MAX_PLANES];
     size_t bytesused;
     int num_planes;
+    long long int timestampUs;
   };
 
   int fd;
