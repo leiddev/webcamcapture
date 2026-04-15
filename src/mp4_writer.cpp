@@ -86,7 +86,7 @@ bool Mp4Writer::init(const std::string& filename, int width, int height, int fps
         audioTimeScale_ = static_cast<uint32_t>(audioSampleRate);
         audioSampleDuration_ = 1024;
 
-        audioTrack_ = MP4AddAudioTrack(mp4File_, audioTimeScale_, audioSampleDuration_, 0);
+        audioTrack_ = MP4AddAudioTrack(mp4File_, audioTimeScale_, audioSampleDuration_, MP4_MPEG2_AAC_LC_AUDIO_TYPE);
         if (audioTrack_ == MP4_INVALID_TRACK_ID) {
             std::cerr << "Mp4Writer: Failed to add audio track" << std::endl;
         } else {
