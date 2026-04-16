@@ -99,6 +99,7 @@ bool Mp4Writer::init(const std::string& filename, int width, int height, int fps
 
     recording_ = true;
     initialized_ = true;
+    lastPts_ = -1;
 
     std::cout << "Mp4Writer: Created MP4 file: " << filename
               << " (" << width << "x" << height << "@" << fps << ")";
@@ -134,6 +135,7 @@ void Mp4Writer::close() {
     }
 
     initialized_ = false;
+    lastPts_ = -1;
     std::cout << "Mp4Writer: Closed" << std::endl;
 }
 
@@ -184,9 +186,13 @@ void Mp4Writer::writeVideoFrame(const EncodedFrame& frame) {
         return;
     }
 
-    // Calculate PTS and DTS (convert to timescale)
-    MP4Duration pts = frame.pts * timeScale_ / fps_;
-    MP4Duration dts = frame.dts * timeScale_ / fps_;
+    MP4Duration duration;
+    if (lastPts_ < 0) {
+        duration = sampleDuration_;
+    } else {
+        duration = (frame.pts - lastPts_) * timeScale_ / 1000;
+    }
+    lastPts_ = frame.pts;
 
     // Write sample
     // Note: isSyncSample = true indicates keyframe (I-frame)
@@ -196,7 +202,7 @@ void Mp4Writer::writeVideoFrame(const EncodedFrame& frame) {
         videoTrack_,
         data + offset,
         static_cast<uint32_t>(nalSize),
-        sampleDuration_,  // duration
+        duration,
         0,                 // renderingOffset
         frame.keyframe    // isSyncSample
     );

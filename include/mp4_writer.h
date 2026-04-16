@@ -45,6 +45,7 @@ private:
     int fps_;
     uint32_t timeScale_;
     uint32_t sampleDuration_;
+    uint64_t lastPts_;
 
     // Audio track info
     int audioSampleRate_;
