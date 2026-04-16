@@ -320,13 +320,15 @@ void VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
 
     // Check if split is needed
     bool needSplit = shouldSplitByTime() || shouldSplitBySize();
-    bool needCreateNewFile = false;
 
     if (needSplit && !pendingSplit_.load(std::memory_order_acquire)) {
         // First frame that triggers split condition
         if (frame.keyframe) {
             // Immediately create new file
-            needCreateNewFile = true;
+            if (!createNewFile()) {
+                std::cerr << "VideoFileManager: Failed to create new file" << std::endl;
+                return;
+            }
         } else {
             // Write this frame and wait for keyframe
             pendingSplit_.store(true, std::memory_order_release);
@@ -335,17 +337,13 @@ void VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
         // Already in pending state, write frames until keyframe
         if (frame.keyframe) {
             // Keyframe arrived, create new file
-            needCreateNewFile = true;
+            if (!createNewFile()) {
+                std::cerr << "VideoFileManager: Failed to create new file" << std::endl;
+                return;
+            }
             pendingSplit_.store(false, std::memory_order_release);
         } else {
             // Still waiting for keyframe
-        }
-    }
-
-    if (needCreateNewFile) {
-        if (!createNewFile()) {
-            std::cerr << "VideoFileManager: Failed to create new file" << std::endl;
-            return;
         }
     }
 
