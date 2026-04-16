@@ -210,7 +210,7 @@ void Mp4Writer::setRecording(bool recording) {
     recording_ = recording;
 }
 
-void Mp4Writer::writeAudioFrame(const AACFrame& frame) {
+void Mp4Writer::writeAudioFrame(const EncodedFrame& frame) {
     if (!initialized_ || !recording_ || !mp4File_ || !audioInitialized_) return;
     if (frame.data == nullptr || frame.size == 0) return;
 

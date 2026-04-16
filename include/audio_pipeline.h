@@ -15,7 +15,7 @@
 #include "frame_queue.h"
 #include "video_writer.h"
 
-using AACFrameQueue = FrameQueue<AACFrame>;
+using AACFrameQueue = FrameQueue<EncodedFrame>;
 
 struct AudioPipelineConfig {
     bool enable = false;

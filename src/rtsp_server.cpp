@@ -216,7 +216,7 @@ char const* H264OnDemandServerMediaSubsession::getAuxSDPLine(RTPSink* rtpSink, F
 
 // --- AACFramedSource implementation ---
 
-AACFramedSource::AACFramedSource(UsageEnvironment& env, FrameQueue<AACFrame>* frameQueue)
+AACFramedSource::AACFramedSource(UsageEnvironment& env, FrameQueue<EncodedFrame>* frameQueue)
     : FramedSource(env), frameQueue_(frameQueue), dropCount_(0), deliveredCount_(0) {
 }
 
@@ -228,7 +228,7 @@ AACFramedSource::~AACFramedSource() {
 }
 
 AACFramedSource* AACFramedSource::createNew(UsageEnvironment& env,
-                                            FrameQueue<AACFrame>* frameQueue) {
+                                            FrameQueue<EncodedFrame>* frameQueue) {
     return new AACFramedSource(env, frameQueue);
 }
 
@@ -265,7 +265,7 @@ void AACFramedSource::deliverFrame() {
 
     // Flush backlog if queue is critically full (> 100 frames)
     while (frameQueue_->size() > 100) {
-        AACFrame stale;
+        EncodedFrame stale;
         if (!frameQueue_->tryPop(stale)) break;
         dropCount_++;
     }
@@ -438,7 +438,7 @@ void RtspServer::setVideoSource(FrameQueue<EncodedFrame>* queue) {
     frameQueue_ = queue;
 }
 
-void RtspServer::setAudioSource(FrameQueue<AACFrame>* queue) {
+void RtspServer::setAudioSource(FrameQueue<EncodedFrame>* queue) {
     audioQueue_ = queue;
 }
 

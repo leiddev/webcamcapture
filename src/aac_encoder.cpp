@@ -103,9 +103,9 @@ public:
         initialized_ = false;
     }
 
-    AACFrame encode(const int16_t* pcmData, int samples, int64_t timestampUs) override {
+    EncodedFrame encode(const int16_t* pcmData, int samples, int64_t timestampUs) override {
         if (!handle_ || !pcmData || samples <= 0) {
-            return AACFrame();
+            return EncodedFrame();
         }
 
         int samplesToEncode = (samples < AAC_INPUT_BUF_SIZE) ? samples : AAC_INPUT_BUF_SIZE;
@@ -151,17 +151,17 @@ public:
                                        &inArgs, &outArgs);
 
         if (err != AACENC_OK && err != AACENC_ENCODE_EOF) {
-            return AACFrame();
+            return EncodedFrame();
         }
 
         if (outArgs.numOutBytes <= 0) {
-            return AACFrame();
+            return EncodedFrame();
         }
 
         int64_t pts = timestampUs / 1000LL;
 
         // Copy encoded data
-        return AACFrame(outBuf_, static_cast<size_t>(outArgs.numOutBytes), pts);
+        return EncodedFrame(outBuf_, static_cast<size_t>(outArgs.numOutBytes), false, pts);
     }
 
     std::vector<uint8_t> getAudioSpecificConfig() const override {

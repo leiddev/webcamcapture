@@ -9,7 +9,7 @@
 #include <memory>
 #include <vector>
 
-#include "aac_frame.h"
+#include "encoded_frame.h"
 
 // AACEncoder: abstract encoder base
 class AACEncoder {
@@ -18,7 +18,7 @@ public:
 
     virtual bool init(int sampleRate, int channels, int bitrate = 128000) = 0;
     virtual void close() = 0;
-    virtual AACFrame encode(const int16_t* pcmData, int samples, int64_t timestampUs = 0) = 0;
+    virtual EncodedFrame encode(const int16_t* pcmData, int samples, int64_t timestampUs = 0) = 0;
 
     // AudioSpecificConfig bytes for RTSP SDP
     virtual std::vector<uint8_t> getAudioSpecificConfig() const = 0;

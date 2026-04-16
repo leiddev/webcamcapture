@@ -14,17 +14,17 @@ struct EncodedFrame {
 
     EncodedFrame() : data(nullptr), size(0), keyframe(false), pts(0), dts(0) {}
 
-    EncodedFrame(void* new_data, size_t size, bool keyframe, int64_t pts, int64_t dts)
+    EncodedFrame(void* new_data, size_t size, bool keyframe, int64_t pts, int64_t dts = 0)
         : data(nullptr), size(size), keyframe(keyframe), pts(pts), dts(dts) {
-        data = new uint8_t[size];
-        if (data) {
+        if (size > 0 && new_data) {
+            data = new uint8_t[size];
             memcpy(data, new_data, size);
         }
     }
 
     EncodedFrame(const EncodedFrame& other)
         : data(nullptr), size(0), keyframe(other.keyframe), pts(other.pts), dts(other.dts) {
-        if (other.size > 0 && other.data != nullptr) {
+        if (other.size > 0 && other.data) {
             data = new uint8_t[other.size];
             memcpy(data, other.data, other.size);
             size = other.size;
@@ -46,7 +46,7 @@ struct EncodedFrame {
             keyframe = other.keyframe;
             pts = other.pts;
             dts = other.dts;
-            if (other.size > 0 && other.data != nullptr) {
+            if (other.size > 0 && other.data) {
                 data = new uint8_t[other.size];
                 memcpy(data, other.data, other.size);
                 size = other.size;

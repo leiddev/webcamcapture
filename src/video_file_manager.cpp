@@ -154,7 +154,7 @@ bool VideoWriterAdapter::isOpened() const {
     return manager_ && manager_->isOpened();
 }
 
-void VideoWriterAdapter::writeAudioFrame(const AACFrame& frame) {
+void VideoWriterAdapter::writeAudioFrame(const EncodedFrame& frame) {
     if (manager_) {
         manager_->writeAudioFrame(frame);
     }
@@ -402,7 +402,7 @@ void VideoFileManager::setRecording(bool recording) {
     }
 }
 
-void VideoFileManager::writeAudioFrame(const AACFrame& frame) {
+void VideoFileManager::writeAudioFrame(const EncodedFrame& frame) {
     if (!isOpened_.load(std::memory_order_acquire) || !writer_) {
         return;
     }

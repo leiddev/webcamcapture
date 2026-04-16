@@ -129,16 +129,16 @@ void AudioPipeline::audioEncodeLoop() {
         }
 
         // Encode the audio frame
-        AACFrame aacFrame = encoder_->encode(frame.data, frame.samples, frame.timestampUs);
+        EncodedFrame aacFrame = encoder_->encode(frame.data, frame.samples, frame.timestampUs);
 
         if (!aacFrame.empty()) {
             // Drop if queue is critically full
             while (aacQueue_.size() > 25) {
-                AACFrame dropped;
+                EncodedFrame dropped;
                 aacQueue_.tryPop(dropped);
             }
             // Push to both queues - push a copy to audioRecordQueue_ first, then move to aacQueue_
-            audioRecordQueue_.tryPush(AACFrame(aacFrame));
+            audioRecordQueue_.tryPush(EncodedFrame(aacFrame));
             aacQueue_.tryPush(std::move(aacFrame));
             fpsCounters_[1]++;  // Encode counter
         }
@@ -185,7 +185,7 @@ void AudioPipeline::audioRecordLoop_() {
     std::cout << "Audio record thread started" << std::endl;
 
     while (running_) {
-        AACFrame frame;
+        EncodedFrame frame;
         if (!audioRecordQueue_.pop(frame, kPopTimeoutMs)) {
             continue;
         }

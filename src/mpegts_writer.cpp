@@ -175,7 +175,7 @@ void MpegTsWriter::setRecording(bool recording) {
     recording_ = recording;
 }
 
-void MpegTsWriter::writeAudioFrame(const AACFrame& frame) {
+void MpegTsWriter::writeAudioFrame(const EncodedFrame& frame) {
     if (!initialized_ || !recording_ || !isOpened() || !audioInitialized_) return;
     if (frame.data == nullptr || frame.size == 0) return;
 

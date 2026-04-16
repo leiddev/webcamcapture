@@ -57,7 +57,7 @@ public:
 
     int getFileCount() const;
 
-    void writeAudioFrame(const AACFrame& frame);
+    void writeAudioFrame(const EncodedFrame& frame);
 
 private:
     bool createNewFile();
@@ -122,7 +122,7 @@ public:
     void setRecording(bool recording) override;
     bool isRecording() const override;
     bool isOpened() const override;
-    void writeAudioFrame(const AACFrame& frame) override;
+    void writeAudioFrame(const EncodedFrame& frame) override;
 
 private:
     std::unique_ptr<VideoFileManager> manager_;

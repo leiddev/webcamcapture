@@ -14,19 +14,18 @@
 
 #include "encoded_frame.h"
 #include "frame_queue.h"
-#include "aac_frame.h"
 
 // AACFramedSource: delivers AAC frames from a queue to the RTSP server
 class AACFramedSource : public FramedSource {
 public:
     static AACFramedSource* createNew(UsageEnvironment& env,
-                                       FrameQueue<AACFrame>* frameQueue);
+                                       FrameQueue<EncodedFrame>* frameQueue);
 
     unsigned dropCount() const { return dropCount_; }
     unsigned deliveredCount() const { return deliveredCount_; }
 
 protected:
-    AACFramedSource(UsageEnvironment& env, FrameQueue<AACFrame>* frameQueue);
+    AACFramedSource(UsageEnvironment& env, FrameQueue<EncodedFrame>* frameQueue);
     virtual ~AACFramedSource();
 
     virtual void doGetNextFrame() override;
@@ -36,8 +35,8 @@ private:
     static void deliverFrame0(void* clientData);
     void deliverFrame();
 
-    FrameQueue<AACFrame>* frameQueue_;
-    AACFrame currentFrame_;
+    FrameQueue<EncodedFrame>* frameQueue_;
+    EncodedFrame currentFrame_;
     unsigned dropCount_ = 0;
     unsigned deliveredCount_ = 0;
 };
@@ -147,7 +146,7 @@ public:
               unsigned audioBitrate = 0);
 
     void setVideoSource(FrameQueue<EncodedFrame>* queue);
-    void setAudioSource(FrameQueue<AACFrame>* queue);
+    void setAudioSource(FrameQueue<EncodedFrame>* queue);
     void start();
     void stop();
     void run();
@@ -172,7 +171,7 @@ private:
     AACFramedSource* audioSource_;
     StreamReplicator* audioReplicator_;
     AACOnDemandServerMediaSubsession* audioSubsession_;
-    FrameQueue<AACFrame>* audioQueue_;
+    FrameQueue<EncodedFrame>* audioQueue_;
 
     FrameQueue<EncodedFrame>* frameQueue_;
 

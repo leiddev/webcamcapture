@@ -10,7 +10,6 @@
 
 #include "video_writer.h"
 #include "buffered_storage.h"
-#include "aac_frame.h"
 
 class MpegTsWriter : public VideoWriter {
 public:
@@ -29,7 +28,7 @@ public:
     bool isRecording() const override { return recording_; }
     bool isOpened() const override { return storage_ && storage_->isOpen(); }
 
-    void writeAudioFrame(const AACFrame& frame) override;
+    void writeAudioFrame(const EncodedFrame& frame) override;
 
 private:
     void writeTsPacket(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);

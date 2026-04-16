@@ -6,7 +6,6 @@
 #include <cstdint>
 
 #include "encoded_frame.h"
-#include "aac_frame.h"
 
 class VideoWriter {
 public:
@@ -22,7 +21,7 @@ public:
     virtual bool isRecording() const = 0;
     virtual bool isOpened() const = 0;
 
-    virtual void writeAudioFrame(const AACFrame& frame) = 0;
+    virtual void writeAudioFrame(const EncodedFrame& frame) = 0;
 };
 
 #endif // VIDEO_WRITER_H

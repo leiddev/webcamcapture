@@ -11,8 +11,6 @@
 #include <cstdint>
 
 #include "encoded_frame.h"
-#include "aac_frame.h"
-
 #include "video_writer.h"
 #include "buffered_storage.h"
 
@@ -35,7 +33,7 @@ public:
 
     bool isOpened() const override { return mp4File_ != nullptr; }
 
-    void writeAudioFrame(const AACFrame& frame) override;
+    void writeAudioFrame(const EncodedFrame& frame) override;
 
 private:
     void* mp4File_;
