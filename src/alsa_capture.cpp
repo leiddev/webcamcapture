@@ -20,7 +20,7 @@ bool ALSACapture::open(int deviceIndex) {
         snprintf(name, sizeof(name), "hw:%d", deviceIndex);
     }
 
-    err = snd_pcm_open(&pcm_handle, name, SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK);
+    err = snd_pcm_open(&pcm_handle, name, SND_PCM_STREAM_CAPTURE, 0); // Blocking mode
     if (err < 0) {
         std::cerr << "ALSACapture: cannot open audio device: " << snd_strerror(err) << std::endl;
         return false;
@@ -124,19 +124,23 @@ bool ALSACapture::read(AudioFrame& frame) {
 
     if (err == -EAGAIN) {
         delete[] buffer;
-        frame.release();
         return false;
     } else if (err == -EPIPE) {
-        snd_pcm_prepare(pcm_);
+        err = snd_pcm_recover(pcm_, err, 0);
+        if (err < 0) {
+            std::cerr << "ALSACapture: error recovering from overrun: " << snd_strerror(err) << std::endl;
+        }
         delete[] buffer;
-        frame.release();
         return false;
     } else if (err < 0) {
-        std::cerr << "ALSACapture: read error: " << snd_strerror(err) << std::endl;
+        err = snd_pcm_recover(pcm_, err, 0);
+        if (err < 0) {
+            std::cerr << "ALSACapture: error recovering from read error: " << snd_strerror(err) << std::endl;
+        }
         delete[] buffer;
-        frame.release();
         return false;
     } else if (err != frameSize_) {
+        std::cerr << "ALSACapture: read " << err << " samples, expected " << frameSize_ << std::endl;
     }
 
     // Capture monotonic timestamp using steady_clock
