@@ -27,13 +27,13 @@ public:
               const std::vector<uint8_t>& audioAsc) override;
     void close() override;
 
-    void writeFrame(const EncodedFrame& frame) override;
+    void writeVideoFrame(const EncodedFrame& frame) override;
+    void writeAudioFrame(const EncodedFrame& frame) override;
+
     void setRecording(bool recording) override;
     bool isRecording() const override { return recording_; }
 
     bool isOpened() const override { return mp4File_ != nullptr; }
-
-    void writeAudioFrame(const EncodedFrame& frame) override;
 
 private:
     void* mp4File_;

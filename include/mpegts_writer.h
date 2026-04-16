@@ -23,12 +23,11 @@ public:
               int audioSampleRate, int audioChannels,
               const std::vector<uint8_t>& audioAsc);
     void close() override;
-    void writeFrame(const EncodedFrame& frame) override;
+    void writeVideoFrame(const EncodedFrame& frame) override;
+    void writeAudioFrame(const EncodedFrame& frame) override;
     void setRecording(bool recording) override;
     bool isRecording() const override { return recording_; }
     bool isOpened() const override { return storage_ && storage_->isOpen(); }
-
-    void writeAudioFrame(const EncodedFrame& frame) override;
 
 private:
     void writeTsPacket(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);

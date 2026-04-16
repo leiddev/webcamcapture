@@ -16,12 +16,11 @@ public:
                       const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps,
                       int audioSampleRate, int audioChannels, const std::vector<uint8_t>& audioAsc) = 0;
     virtual void close() = 0;
-    virtual void writeFrame(const EncodedFrame& frame) = 0;
+    virtual void writeVideoFrame(const EncodedFrame& frame) = 0;
+    virtual void writeAudioFrame(const EncodedFrame& frame) = 0;
     virtual void setRecording(bool recording) = 0;
     virtual bool isRecording() const = 0;
     virtual bool isOpened() const = 0;
-
-    virtual void writeAudioFrame(const EncodedFrame& frame) = 0;
 };
 
 #endif // VIDEO_WRITER_H

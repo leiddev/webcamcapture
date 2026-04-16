@@ -529,7 +529,7 @@ void VideoPipeline::recordLoop() {
         }
         
         if (writer_ && writer_->isRecording()) {
-            writer_->writeFrame(frame);
+            writer_->writeVideoFrame(frame);
         }
     }
 

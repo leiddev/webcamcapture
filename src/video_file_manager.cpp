@@ -40,7 +40,8 @@
  *     manager.setRecording(true);
  *
  *     // Write frames...
- *     manager.writeFrame(frame);
+ *     manager.writeVideoFrame(frame);
+ *     manager.writeAudioFrame(frame);
  *
  *     manager.close();
  */
@@ -133,9 +134,9 @@ void VideoWriterAdapter::close() {
     }
 }
 
-void VideoWriterAdapter::writeFrame(const EncodedFrame& frame) {
+void VideoWriterAdapter::writeVideoFrame(const EncodedFrame& frame) {
     if (manager_) {
-        manager_->writeFrame(frame);
+        manager_->writeVideoFrame(frame);
     }
 }
 
@@ -294,7 +295,7 @@ bool VideoFileManager::createNewFile() {
     return true;
 }
 
-void VideoFileManager::writeFrame(const EncodedFrame& frame) {
+void VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
     if (!isOpened_.load(std::memory_order_acquire) || !writer_) {
         return;
     }
@@ -351,7 +352,7 @@ void VideoFileManager::writeFrame(const EncodedFrame& frame) {
     // Write frame with size tracking under mutex protection
     std::lock_guard<std::mutex> lock(writeMutex_);
     if (writer_ && writer_->isRecording()) {
-        writer_->writeFrame(frame);
+        writer_->writeVideoFrame(frame);
         currentFileSize_ += frame.size;
     }
 }
