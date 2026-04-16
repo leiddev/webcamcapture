@@ -166,7 +166,7 @@ void RockchipEncoder::close() {
     initialized_ = false;
 }
 
-H264Encoder::EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data, int64_t timestampUs) {
+EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data, int64_t timestampUs) {
     EncodedFrame frame;
     if (!initialized_ || !i420Data) {
         return frame;
