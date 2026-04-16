@@ -10,13 +10,17 @@ ALSACapture::ALSACapture(int deviceIndex)
 ALSACapture::~ALSACapture() { close(); }
 
 bool ALSACapture::open(int deviceIndex) {
-    (void)deviceIndex;
     close();
 
     int err;
     snd_pcm_t* pcm_handle = nullptr;
 
-    err = snd_pcm_open(&pcm_handle, "default", SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK);
+    char name[128] = "default";
+    if (deviceIndex >= 0) {
+        snprintf(name, sizeof(name), "hw:%d", deviceIndex);
+    }
+
+    err = snd_pcm_open(&pcm_handle, name, SND_PCM_STREAM_CAPTURE, SND_PCM_NONBLOCK);
     if (err < 0) {
         std::cerr << "ALSACapture: cannot open audio device: " << snd_strerror(err) << std::endl;
         return false;

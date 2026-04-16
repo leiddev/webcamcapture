@@ -20,7 +20,7 @@ WaveInCapture::WaveInCapture(int deviceIndex)
 
 WaveInCapture::~WaveInCapture() { close(); }
 
-bool WaveInCapture::open(int /*deviceIndex*/) {
+bool WaveInCapture::open(int deviceIndex) {
     close();
 
     waveFmt_.wFormatTag = WAVE_FORMAT_PCM;
@@ -31,7 +31,9 @@ bool WaveInCapture::open(int /*deviceIndex*/) {
     waveFmt_.wBitsPerSample = 16;
     waveFmt_.cbSize = 0;
 
-    MMRESULT result = waveInOpen(&hwi_, WAVE_MAPPER, &waveFmt_,
+    UINT devId = (deviceIndex >= 0) ? static_cast<UINT>(deviceIndex) : WAVE_MAPPER;
+
+    MMRESULT result = waveInOpen(&hwi_, devId, &waveFmt_,
                                  0, 0, CALLBACK_NULL);
     if (result != MMSYSERR_NOERROR) {
         std::cerr << "WaveInCapture: waveInOpen failed, err=" << result << std::endl;

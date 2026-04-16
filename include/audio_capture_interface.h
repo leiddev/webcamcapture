@@ -14,10 +14,10 @@
 // AudioCaptureImpl: abstract base class for all capture backends
 class AudioCaptureImpl {
 public:
-    explicit AudioCaptureImpl(int deviceIndex = 0) : deviceIndex_(deviceIndex) {}
+    explicit AudioCaptureImpl(int deviceIndex = -1) : deviceIndex_(deviceIndex) {}
     virtual ~AudioCaptureImpl() {}
 
-    virtual bool open(int deviceIndex = 0) = 0;
+    virtual bool open(int deviceIndex = -1) = 0;
     virtual void close() = 0;
     virtual bool read(AudioFrame& frame) = 0;
     virtual bool isOpened() const = 0;
@@ -38,10 +38,10 @@ protected:
 // Implementation is in audio_capture_interface.cpp
 class AudioCapture {
 public:
-    explicit AudioCapture(int deviceIndex = 0);
+    explicit AudioCapture(int deviceIndex = -1);
     ~AudioCapture();
 
-    bool open(int deviceIndex = 0);
+    bool open(int deviceIndex = -1);
     void close();
     bool read(AudioFrame& frame);
     bool isOpened() const;

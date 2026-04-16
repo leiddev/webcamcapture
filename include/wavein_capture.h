@@ -10,11 +10,11 @@
 
 class WaveInCapture : public AudioCaptureImpl {
 public:
-    explicit WaveInCapture(int deviceIndex = 0);
+    explicit WaveInCapture(int deviceIndex = -1);
 
     ~WaveInCapture() override;
 
-    bool open(int deviceIndex = 0) override;
+    bool open(int deviceIndex = -1) override;
     void close() override;
     bool read(AudioFrame& frame) override;
     bool isOpened() const override;

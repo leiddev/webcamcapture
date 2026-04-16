@@ -117,7 +117,7 @@ Common options:
 - `--no-osd` - **Disable OSD overlay** (default: enabled)
 - `--detect` - **Enable face detection** with bounding box overlay (default: disabled)
 - `--audio` - **Enable audio capture** (default: disabled)
-- `--audio-device <idx>` - Audio device index (default: 0)
+- `--audio-device <idx>` - Audio device index: 0,1,2,... (default: auto)
 - `--audio-sample-rate <hz>` - Audio sample rate (default: 44100)
 - `--audio-channels <n>` - Audio channels: 1=mono, 2=stereo (default: 1)
 - `--audio-bitrate <bps>` - Audio bitrate (default: 128000, FDK-AAC)

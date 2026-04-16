@@ -9,11 +9,11 @@
 
 class ALSACapture : public AudioCaptureImpl {
 public:
-    explicit ALSACapture(int deviceIndex = 0);
+    explicit ALSACapture(int deviceIndex = -1);
 
     ~ALSACapture() override;
 
-    bool open(int deviceIndex = 0) override;
+    bool open(int deviceIndex = -1) override;
     void close() override;
     bool read(AudioFrame& frame) override;
     bool isOpened() const override;

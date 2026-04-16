@@ -19,7 +19,7 @@ using AACFrameQueue = FrameQueue<EncodedFrame>;
 
 struct AudioPipelineConfig {
     bool enable = false;
-    int deviceIndex = 0;
+    int deviceIndex = -1;  // -1 for auto
     int sampleRate = 44100;
     int channels = 1;      // 1=mono, 2=stereo
     int bitrate = 128000;
