@@ -99,7 +99,7 @@ bool Mp4Writer::init(const std::string& filename, int width, int height, int fps
 
     recording_ = true;
     initialized_ = true;
-    lastPts_ = -1;
+    lastPts_ = 0;
 
     std::cout << "Mp4Writer: Created MP4 file: " << filename
               << " (" << width << "x" << height << "@" << fps << ")";
@@ -135,7 +135,7 @@ void Mp4Writer::close() {
     }
 
     initialized_ = false;
-    lastPts_ = -1;
+    lastPts_ = 0;
     std::cout << "Mp4Writer: Closed" << std::endl;
 }
 
@@ -187,7 +187,7 @@ void Mp4Writer::writeVideoFrame(const EncodedFrame& frame) {
     }
 
     MP4Duration duration;
-    if (lastPts_ < 0) {
+    if (lastPts_ == 0) {
         duration = sampleDuration_;
     } else {
         duration = (frame.pts - lastPts_) * timeScale_ / 1000;
