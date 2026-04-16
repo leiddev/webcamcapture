@@ -57,9 +57,7 @@ private:
     std::unique_ptr<AudioCapture> capture_;
     std::unique_ptr<AACEncoder> encoder_;
 
-    std::unique_ptr<AACEncoder> createEncoder();
-
-    FrameQueue<AudioFrame> captureQueue_{5};
+    FrameQueue<AudioFrame> captureQueue_{30};
     AACFrameQueue aacQueue_{30};
     AACFrameQueue audioRecordQueue_{30};
 

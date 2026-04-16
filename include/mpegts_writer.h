@@ -10,7 +10,7 @@
 
 #include "video_writer.h"
 #include "buffered_storage.h"
-#include "aac_encoder.h"
+#include "aac_frame.h"
 
 class MpegTsWriter : public VideoWriter {
 public:

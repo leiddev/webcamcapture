@@ -6,7 +6,7 @@
 #include <cstdint>
 
 #include "h264_encoder.h"
-#include "aac_encoder.h"
+#include "aac_frame.h"
 
 class VideoWriter {
 public:

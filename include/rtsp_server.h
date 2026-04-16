@@ -14,7 +14,7 @@
 
 #include "h264_encoder.h"
 #include "frame_queue.h"
-#include "aac_encoder.h"
+#include "aac_frame.h"
 
 // AACFramedSource: delivers AAC frames from a queue to the RTSP server
 class AACFramedSource : public FramedSource {

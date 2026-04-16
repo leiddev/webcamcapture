@@ -11,7 +11,7 @@
 #include <cstdint>
 
 #include "h264_encoder.h"
-#include "aac_encoder.h"
+#include "aac_frame.h"
 
 #include "video_writer.h"
 #include "buffered_storage.h"
