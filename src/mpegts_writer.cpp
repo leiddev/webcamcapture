@@ -117,7 +117,7 @@ void MpegTsWriter::close() {
     std::cout << "MpegTsWriter: Closed" << std::endl;
 }
 
-void MpegTsWriter::writeFrame(const H264Encoder::EncodedFrame& frame) {
+void MpegTsWriter::writeFrame(const EncodedFrame& frame) {
     if (!initialized_ || !recording_ || !isOpened()) {
         return;
     }

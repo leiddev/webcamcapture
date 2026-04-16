@@ -10,7 +10,7 @@
 #include <vector>
 #include <cstdint>
 
-#include "h264_encoder.h"
+#include "encoded_frame.h"
 #include "aac_frame.h"
 
 #include "video_writer.h"
@@ -29,7 +29,7 @@ public:
               const std::vector<uint8_t>& audioAsc) override;
     void close() override;
 
-    void writeFrame(const H264Encoder::EncodedFrame& frame) override;
+    void writeFrame(const EncodedFrame& frame) override;
     void setRecording(bool recording) override;
     bool isRecording() const override { return recording_; }
 

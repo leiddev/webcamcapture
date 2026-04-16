@@ -23,7 +23,7 @@
 #include "yuv_data.h"
 
 using YuvFrameQueue  = FrameQueue<YuvData>;
-using H264FrameQueue = FrameQueue<H264Encoder::EncodedFrame>;
+using H264FrameQueue = FrameQueue<EncodedFrame>;
 
 class VideoPipeline {
 public:

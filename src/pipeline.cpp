@@ -502,13 +502,13 @@ void VideoPipeline::encodeLoop() {
         // Drop the oldest NAL only when the queue is critically full (> 25/30).
         // A small backlog is normal; only discard under sustained back-pressure.
         if (h264Queue_.size() > 25) {
-            H264Encoder::EncodedFrame dropped;
+            EncodedFrame dropped;
             h264Queue_.tryPop(dropped);
             encodeDropCounter_++;
         }
 
         if (config_.enableRecord && writer_) {
-            recordQueue_.tryPush(H264Encoder::EncodedFrame(nal));
+            recordQueue_.tryPush(EncodedFrame(nal));
         }
 
         h264Queue_.tryPush(std::move(nal));
@@ -522,7 +522,7 @@ void VideoPipeline::recordLoop() {
     std::cout << "Video record thread started" << std::endl;
 
     while (running_) {
-        H264Encoder::EncodedFrame frame;
+        EncodedFrame frame;
 
         if (!recordQueue_.pop(frame, kPopTimeoutMs)) {
             continue;

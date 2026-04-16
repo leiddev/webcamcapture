@@ -10,7 +10,7 @@
 #include "ADTSAudioStreamDiscreteFramer.hh"
 
 H264FramedSource::H264FramedSource(UsageEnvironment& env,
-                                   FrameQueue<H264Encoder::EncodedFrame>* frameQueue)
+                                   FrameQueue<EncodedFrame>* frameQueue)
     : FramedSource(env), frameQueue_(frameQueue), dropCount_(0), deliveredCount_(0) {
 }
 
@@ -23,7 +23,7 @@ H264FramedSource::~H264FramedSource() {
 }
 
 H264FramedSource* H264FramedSource::createNew(UsageEnvironment& env,
-                                               FrameQueue<H264Encoder::EncodedFrame>* frameQueue) {
+                                               FrameQueue<EncodedFrame>* frameQueue) {
     return new H264FramedSource(env, frameQueue);
 }
 
@@ -65,7 +65,7 @@ void H264FramedSource::deliverFrame() {
     // A small backlog (a few frames) is normal for burst traffic such as IDR frames
     // and should NOT be discarded - doing so causes visible frame drops.
     while (frameQueue_->size() > 20) {
-        H264Encoder::EncodedFrame stale;
+        EncodedFrame stale;
         if (!frameQueue_->tryPop(stale)) {
             break;
         }
@@ -434,7 +434,7 @@ bool RtspServer::init(int port, const std::vector<uint8_t>& sps, const std::vect
     return true;
 }
 
-void RtspServer::setVideoSource(FrameQueue<H264Encoder::EncodedFrame>* queue) {
+void RtspServer::setVideoSource(FrameQueue<EncodedFrame>* queue) {
     frameQueue_ = queue;
 }
 

@@ -24,7 +24,7 @@ public:
               int audioSampleRate, int audioChannels,
               const std::vector<uint8_t>& audioAsc);
     void close() override;
-    void writeFrame(const H264Encoder::EncodedFrame& frame) override;
+    void writeFrame(const EncodedFrame& frame) override;
     void setRecording(bool recording) override;
     bool isRecording() const override { return recording_; }
     bool isOpened() const override { return storage_ && storage_->isOpen(); }

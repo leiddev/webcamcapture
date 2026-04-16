@@ -134,7 +134,7 @@ void VideoWriterAdapter::close() {
     }
 }
 
-void VideoWriterAdapter::writeFrame(const H264Encoder::EncodedFrame& frame) {
+void VideoWriterAdapter::writeFrame(const EncodedFrame& frame) {
     if (manager_) {
         manager_->writeFrame(frame);
     }
@@ -299,7 +299,7 @@ bool VideoFileManager::createNewFile() {
     return true;
 }
 
-void VideoFileManager::writeFrame(const H264Encoder::EncodedFrame& frame) {
+void VideoFileManager::writeFrame(const EncodedFrame& frame) {
     if (!isOpened_.load(std::memory_order_acquire) || !writer_) {
         return;
     }

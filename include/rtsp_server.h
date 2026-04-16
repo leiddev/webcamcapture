@@ -12,7 +12,7 @@
 #include "liveMedia/StreamReplicator.hh"
 #include "groupsock/GroupsockHelper.hh"
 
-#include "h264_encoder.h"
+#include "encoded_frame.h"
 #include "frame_queue.h"
 #include "aac_frame.h"
 
@@ -76,14 +76,14 @@ private:
 class H264FramedSource : public FramedSource {
 public:
     static H264FramedSource* createNew(UsageEnvironment& env,
-                                       FrameQueue<H264Encoder::EncodedFrame>* frameQueue);
+                                       FrameQueue<EncodedFrame>* frameQueue);
 
     unsigned dropCount() const { return dropCount_; }
     unsigned deliveredCount() const { return deliveredCount_; }
 
 protected:
     H264FramedSource(UsageEnvironment& env,
-                    FrameQueue<H264Encoder::EncodedFrame>* frameQueue);
+                    FrameQueue<EncodedFrame>* frameQueue);
     virtual ~H264FramedSource();
 
     virtual void doGetNextFrame();
@@ -93,8 +93,8 @@ private:
     static void deliverFrame0(void* clientData);
     void deliverFrame();
 
-    FrameQueue<H264Encoder::EncodedFrame>* frameQueue_;
-    H264Encoder::EncodedFrame currentFrame_;
+    FrameQueue<EncodedFrame>* frameQueue_;
+    EncodedFrame currentFrame_;
     unsigned dropCount_;
     unsigned deliveredCount_;
 };
@@ -146,7 +146,7 @@ public:
               int audioChannels = 0,
               unsigned audioBitrate = 0);
 
-    void setVideoSource(FrameQueue<H264Encoder::EncodedFrame>* queue);
+    void setVideoSource(FrameQueue<EncodedFrame>* queue);
     void setAudioSource(FrameQueue<AACFrame>* queue);
     void start();
     void stop();
@@ -174,7 +174,7 @@ private:
     AACOnDemandServerMediaSubsession* audioSubsession_;
     FrameQueue<AACFrame>* audioQueue_;
 
-    FrameQueue<H264Encoder::EncodedFrame>* frameQueue_;
+    FrameQueue<EncodedFrame>* frameQueue_;
 
     int rtspPort_;
     std::atomic<bool> running_;

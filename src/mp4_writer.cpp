@@ -137,7 +137,7 @@ void Mp4Writer::close() {
     std::cout << "Mp4Writer: Closed" << std::endl;
 }
 
-void Mp4Writer::writeFrame(const H264Encoder::EncodedFrame& frame) {
+void Mp4Writer::writeFrame(const EncodedFrame& frame) {
     if (!initialized_ || !recording_ || mp4File_ == nullptr) {
         return;
     }

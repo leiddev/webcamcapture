@@ -49,7 +49,7 @@ public:
               int audioSampleRate, int audioChannels, const std::vector<uint8_t>& audioAsc);
     void close();
 
-    void writeFrame(const H264Encoder::EncodedFrame& frame);
+    void writeFrame(const EncodedFrame& frame);
     bool isRecording() const { return isRecording_.load(std::memory_order_acquire); }
     bool isOpened() const;
 
@@ -100,7 +100,7 @@ private:
 
     // Frame buffering for split operation
     std::atomic<bool> pendingSplit_{false};
-    std::vector<H264Encoder::EncodedFrame> frameBuffer_;
+    std::vector<EncodedFrame> frameBuffer_;
     static constexpr size_t MAX_BUFFER_SIZE = 500;
 
     mutable std::mutex mutex_;
@@ -118,7 +118,7 @@ public:
               const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps,
               int audioSampleRate, int audioChannels, const std::vector<uint8_t>& audioAsc) override;
     void close() override;
-    void writeFrame(const H264Encoder::EncodedFrame& frame) override;
+    void writeFrame(const EncodedFrame& frame) override;
     void setRecording(bool recording) override;
     bool isRecording() const override;
     bool isOpened() const override;

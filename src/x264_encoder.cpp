@@ -124,7 +124,7 @@ bool X264Encoder::extractSPS_PPS(x264_nal_t* nals, int nalCount) {
     return !sps_.empty() && !pps_.empty();
 }
 
-H264Encoder::EncodedFrame X264Encoder::encode(const uint8_t* i420Data, int64_t timestampUs) {
+EncodedFrame X264Encoder::encode(const uint8_t* i420Data, int64_t timestampUs) {
     EncodedFrame frame;
 
     if (!initialized_ || !encoder_ || !i420Data) {
