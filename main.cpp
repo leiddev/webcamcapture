@@ -121,7 +121,7 @@ void printUsage(const char* programName) {
     std::cout << "  --no-osd           Disable OSD overlay (default: enabled)" << std::endl;
     std::cout << "  --detect           Enable face detection (default: disabled)" << std::endl;
     std::cout << "  --record [file]    Enable recording (optional filename)" << std::endl;
-    std::cout << "  --format <fmt>     Recording format: mp4 or ts (default: mp4)" << std::endl;
+    std::cout << "  --format <fmt>     Recording format: mp4, ts or aac (default: mp4)" << std::endl;
     std::cout << "  --segment-duration <sec>  Max duration per file (default: 300)" << std::endl;
     std::cout << "  --segment-size <MB>      Max size per file in MB (default: 1024)" << std::endl;
     std::cout << "  --max-files <num>        Max files in loop mode (default: 100)" << std::endl;
