@@ -46,7 +46,7 @@ bool AudioPipeline::start(const AudioPipelineConfig& config) {
     }
 
     std::cout << "Audio capture opened: " << config.sampleRate << "Hz, "
-              << config.channels << " channel(s), device " << config.deviceIndex << std::endl;
+              << config.channels << " channel(s), device " << ((config.deviceIndex == -1) ? "auto" : std::to_string(config.deviceIndex)) << std::endl;
 
     // Create AAC encoder using the factory function
     encoder_ = createAACEncoder();

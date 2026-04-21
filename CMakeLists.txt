@@ -58,6 +58,7 @@ target_sources(webcam_capture PRIVATE
     src/face_detector.cpp
     src/mp4_writer.cpp
     src/mpegts_writer.cpp
+    src/aac_writer.cpp
     src/video_writer_factory.cpp
     src/posix_storage.cpp
     src/win32_storage.cpp

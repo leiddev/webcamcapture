@@ -160,6 +160,10 @@ bool VideoPipeline::initStream() {
 
 void VideoPipeline::initRecord() {
     if (config_.enableRecord) {
+        if (config_.recordFormat == WriterFormat::AAC) {
+            config_.audio.enable = true;
+        }
+
         std::string filename = "file_name";
 
         if (config_.enableFileManagement) {
@@ -193,29 +197,47 @@ void VideoPipeline::initRecord() {
             }
         } else {
             writer_ = VideoWriterFactory::create(config_.recordFormat);
-            filename = config_.recordFilename + ((config_.recordFormat == WriterFormat::MP4) ? ".mp4" : ".ts");
-
-            if (config_.audio.enable && audioPipeline_) {
-                if (!writer_->init(filename, config_.width, config_.height, config_.fps,
-                                  encoder_->getSPS(), encoder_->getPPS(),
-                                  audioPipeline_->getSampleRate(),
-                                  config_.audio.channels,
-                                  audioPipeline_->getEncoder()->getAudioSpecificConfig())) {
-                    std::cerr << "Failed to initialize video writer" << std::endl;
+            if (config_.recordFormat == WriterFormat::AAC) {
+                filename = config_.recordFilename + ".aac";
+                if (audioPipeline_) {
+                    if (!writer_->init(filename, 0, 0, 0, {}, {},
+                                      audioPipeline_->getSampleRate(),
+                                      config_.audio.channels,
+                                      audioPipeline_->getEncoder()->getAudioSpecificConfig())) {
+                        std::cerr << "Failed to initialize video writer" << std::endl;
+                        writer_.reset();
+                    }
+                } else {
+                    std::cerr << "AacWriter requires audio pipeline" << std::endl;
                     writer_.reset();
                 }
             } else {
-                if (!writer_->init(filename, config_.width, config_.height, config_.fps,
-                                  encoder_->getSPS(), encoder_->getPPS())) {
-                    std::cerr << "Failed to initialize video writer" << std::endl;
-                    writer_.reset();
+                filename = config_.recordFilename + ((config_.recordFormat == WriterFormat::MP4) ? ".mp4" : ".ts");
+                if (config_.audio.enable && audioPipeline_) {
+                    if (!writer_->init(filename, config_.width, config_.height, config_.fps,
+                                      encoder_->getSPS(), encoder_->getPPS(),
+                                      audioPipeline_->getSampleRate(),
+                                      config_.audio.channels,
+                                      audioPipeline_->getEncoder()->getAudioSpecificConfig())) {
+                        std::cerr << "Failed to initialize video writer" << std::endl;
+                        writer_.reset();
+                    }
+                } else {
+                    if (!writer_->init(filename, config_.width, config_.height, config_.fps,
+                                      encoder_->getSPS(), encoder_->getPPS())) {
+                        std::cerr << "Failed to initialize video writer" << std::endl;
+                        writer_.reset();
+                    }
                 }
             }
         }
 
         if (writer_) {
             std::string mode = config_.enableFileManagement ? "managed" : "single";
-            std::string fmt = (config_.recordFormat == WriterFormat::MPEGTS) ? "MPEG-TS" : "MP4";
+            std::string fmt;
+            if (config_.recordFormat == WriterFormat::AAC) fmt = "AAC";
+            else if (config_.recordFormat == WriterFormat::MPEGTS) fmt = "MPEG-TS";
+            else fmt = "MP4";
             std::cout << fmt << " recording enabled (" << mode << "): " << filename << std::endl;
         }
     }

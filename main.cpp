@@ -360,6 +360,8 @@ int main(int argc, char* argv[]) {
             std::string fmt = argv[++i];
             if (fmt == "ts" || fmt == "mpegts") {
                 recordFormat = WriterFormat::MPEGTS;
+            } else if (fmt == "aac") {
+                recordFormat = WriterFormat::AAC;
             } else {
                 recordFormat = WriterFormat::MP4;
             }

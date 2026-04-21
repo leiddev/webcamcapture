@@ -208,7 +208,8 @@ bool VideoFileManager::init(const std::string& filename, int width, int height, 
     isOpened_.store(true, std::memory_order_release);
 
     std::cout << "VideoFileManager: Initialized with format: "
-              << (config_.format == WriterFormat::MP4 ? "MP4" : "MPEG-TS") << std::endl;
+              << (config_.format == WriterFormat::MP4 ? "MP4" :
+                 config_.format == WriterFormat::MPEGTS ? "MPEG-TS" : "AAC") << std::endl;
     std::cout << "  Base path: " << (config_.basePath.empty() ? "." : config_.basePath) << std::endl;
     std::cout << "  Filename prefix: " << config_.filenamePrefix << std::endl;
     std::cout << "  Max duration: " << (config_.segment.maxDurationSec > 0 ?
@@ -296,6 +297,10 @@ bool VideoFileManager::createNewFile() {
 }
 
 void VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
+    if (config_.format == WriterFormat::AAC) {
+        return;
+    }
+
     if (!isOpened_.load(std::memory_order_acquire) || !writer_) {
         return;
     }
@@ -372,6 +377,33 @@ void VideoFileManager::writeAudioFrame(const EncodedFrame& frame) {
     }
     if (!isRecording_.load(std::memory_order_acquire)) {
         return;
+    }
+
+    if (config_.format == WriterFormat::AAC) {
+        // Check disk space
+        if (!checkDiskSpace()) {
+            // Space insufficient, try deleting old files
+            if (config_.loop.enabled) {
+                while (shouldDeleteOldFiles() && !checkDiskSpace()) {
+                    deleteOldestFile();
+                }
+            }
+            if (!checkDiskSpace()) {
+                std::cerr << "VideoFileManager: Disk space critical, dropping frame" << std::endl;
+                return;
+            }
+        }
+
+        // Check if split is needed
+        bool needSplit = shouldSplitByTime() || shouldSplitBySize();
+
+        // Immediately create new file
+        if (needSplit) {
+            if (!createNewFile()) {
+                std::cerr << "VideoFileManager: Failed to create new file" << std::endl;
+                return;
+            }
+        }
     }
 
     std::lock_guard<std::mutex> lock(writeMutex_);
@@ -587,7 +619,8 @@ void VideoFileManager::listRecordFiles(std::vector<std::pair<std::string, std::t
 }
 
 std::string VideoFileManager::getFileExtension() const {
-    return config_.format == WriterFormat::MP4 ? ".mp4" : ".ts";
+    return config_.format == WriterFormat::MP4 ? ".mp4" :
+           config_.format == WriterFormat::MPEGTS ? ".ts" : ".aac";
 }
 
 std::string VideoFileManager::joinPath(const std::string& a, const std::string& b) const {

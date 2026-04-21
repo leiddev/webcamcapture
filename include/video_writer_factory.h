@@ -4,7 +4,7 @@
 #include <memory>
 #include "video_writer.h"
 
-enum class WriterFormat { MP4, MPEGTS };
+enum class WriterFormat { MP4, MPEGTS, AAC };
 
 class VideoWriterFactory {
 public:
