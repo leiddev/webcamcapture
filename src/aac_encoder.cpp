@@ -172,14 +172,60 @@ public:
         // We compute the index from the sample rate.
         std::vector<uint8_t> asc(2);
 
-        int srIndex = 4;  // 44100 Hz = index 4
-        if (sampleRate_ == 48000) srIndex = 3;
-        else if (sampleRate_ == 44100) srIndex = 4;
-        else if (sampleRate_ == 32000) srIndex = 5;
-        else if (sampleRate_ == 16000) srIndex = 8;
-        else if (sampleRate_ == 8000) srIndex = 11;
+        // Sampling Frequencies:
+        // 0: 96000 Hz
+        // 1: 88200 Hz
+        // 2 : 64000 Hz
+        // 3 : 48000 Hz
+        // 4 : 44100 Hz
+        // 5 : 32000 Hz
+        // 6 : 24000 Hz
+        // 7 : 22050 Hz
+        // 8 : 16000 Hz
+        // 9 : 12000 Hz
+        // 10 : 11025 Hz
+        // 11 : 8000 Hz
+        // 12 : 7350 Hz
+        // 13 : Reserved
+        // 14 : Reserved
+        // 15 : frequency is written explictly
+        int srIndex;
+        switch (sampleRate_) {
+            case 96000: srIndex = 0; break;
+            case 88200: srIndex = 1; break;
+            case 64000: srIndex = 2; break;
+            case 48000: srIndex = 3; break;
+            case 44100: srIndex = 4; break;
+            case 32000: srIndex = 5; break;
+            case 24000: srIndex = 6; break;
+            case 22050: srIndex = 7; break;
+            case 16000: srIndex = 8; break;
+            case 12000: srIndex = 9; break;
+            case 11025: srIndex = 10; break;
+            case 8000: srIndex = 11; break;
+            case 7350: srIndex = 12; break;
+            default:
+                srIndex = 4;  // 44100 Hz = index 4
+        }
 
+        // MPEG-4 Audio Object Types:
+        // 0: Null
+        // 1 : AAC Main
+        // 2 : AAC LC(Low Complexity)
+        // 3 : AAC SSR(Scalable Sample Rate)
+        // 4 : AAC LTP(Long Term Prediction)
         int objType = 2;   // AAC-LC
+
+        // Channel Configurations:
+        // 0 : Defined in AOT Specifc Config
+        // 1 : 1 channel : front - center
+        // 2 : 2 channels : front - left, front - right
+        // 3 : 3 channels : front - center, front - left, front - right
+        // 4 : 4 channels : front - center, front - left, front - right, back - center
+        // 5 : 5 channels : front - center, front - left, front - right, back - left, back - right
+        // 6 : 6 channels : front - center, front - left, front - right, back - left, back - right, LFE - channel
+        // 7 : 8 channels : front - center, front - left, front - right, side - left, side - right, back - left, back - right, LFE - channel
+        // 8 - 15 : Reserved
         int chConfig = channels_;
 
         asc[0] = static_cast<uint8_t>((objType << 3) | (srIndex >> 1));
