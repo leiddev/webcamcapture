@@ -45,6 +45,19 @@ bool AacWriter::init(const std::string& filename, int width, int height, int fps
     audioChannels_ = audioChannels;
     audioAsc_ = audioAsc;
 
+    audioProfileTypes_ = parseProfile(audioAsc_);
+
+    audioSampleRateIdx_ = sampleRateToIdx(audioSampleRate_);
+    if (parseSampleRateIdx(audioAsc_) != audioSampleRateIdx_) {
+        std::cerr << "AacWriter: Invalid audio sample rate: " << parseSampleRateIdx(audioAsc_) << " != " << audioSampleRateIdx_ << std::endl;
+        return false;
+    }
+
+    if (parseChannels(audioAsc_) != audioChannels_) {
+        std::cerr << "AacWriter: Invalid audio channels: " << parseChannels(audioAsc_) << " != " << audioChannels_ << std::endl;
+        return false;
+    }
+
     recording_ = true;
     initialized_ = true;
 
@@ -74,18 +87,37 @@ void AacWriter::writeVideoFrame(const EncodedFrame& /*frame*/) {
 }
 
 int AacWriter::parseSampleRateIdx(const std::vector<uint8_t>& asc) const {
-    if (asc.empty()) return 3;
-    return (asc[0] >> 2) & 0x0F;
+    if (asc.empty()) return 4; // 44100 Hz
+    return ((asc[0] << 1) & 0x0F) | ((asc[1] >> 7) & 0x01);
 }
 
 int AacWriter::parseChannels(const std::vector<uint8_t>& asc) const {
-    if (asc.size() < 2) return 1;
+    if (asc.size() < 2) return 1; // 1 channel
     return (asc[1] >> 3) & 0x0F;
 }
 
 int AacWriter::parseProfile(const std::vector<uint8_t>& asc) const {
-    if (asc.empty()) return 2;
-    return ((asc[0] >> 6) & 0x03) + 1;
+    if (asc.empty()) return 0; // AAC Main Profile
+    return ((asc[0] >> 3) & 0x1F) - 1;
+}
+
+int AacWriter::sampleRateToIdx(int sampleRate) const {
+    switch (sampleRate) {
+        case 96000: return 0;
+        case 88200: return 1;
+        case 64000: return 2;
+        case 48000: return 3;
+        case 44100: return 4;
+        case 32000: return 5;
+        case 24000: return 6;
+        case 22050: return 7;
+        case 16000: return 8;
+        case 12000: return 9;
+        case 11025: return 10;
+        case 8000: return 11;
+        case 7350: return 12;
+        default: return 4; // 44100 Hz
+    }
 }
 
 void AacWriter::writeAdtsHeader(uint8_t header[7], uint16_t aacFrameSize,
@@ -94,7 +126,7 @@ void AacWriter::writeAdtsHeader(uint8_t header[7], uint16_t aacFrameSize,
 
     header[0] = 0xFF;
     header[1] = 0xF1;
-    header[2] = (profile << 6) | (sampleRateIdx << 2) | ((channels >> 2) & 0x03);
+    header[2] = ((profile & 0x03) << 6) | ((sampleRateIdx & 0x0F) << 2) | ((channels >> 2) & 0x01);
     header[3] = ((channels & 0x03) << 6) | ((frameLength >> 11) & 0x03);
     header[4] = (frameLength >> 3) & 0xFF;
     header[5] = ((frameLength & 0x07) << 5) | 0x1F;
@@ -126,10 +158,11 @@ void AacWriter::writeAudioFrame(const EncodedFrame& frame) {
     std::lock_guard<std::mutex> lock(mutex_);
 
     uint8_t adtsHeader[7];
-    writeAdtsHeader(adtsHeader, aacPayloadSize16,
-                    parseProfile(audioAsc_),
-                    parseSampleRateIdx(audioAsc_),
-                    parseChannels(audioAsc_));
+    writeAdtsHeader(adtsHeader,
+                    aacPayloadSize16,
+                    audioProfileTypes_,
+                    audioSampleRateIdx_,
+                    audioChannels_);
 
     storage_->write(adtsHeader, 7);
     storage_->write(data + 7, static_cast<int64_t>(aacPayloadSize));

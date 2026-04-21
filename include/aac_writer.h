@@ -34,8 +34,11 @@ private:
     int parseSampleRateIdx(const std::vector<uint8_t>& asc) const;
     int parseChannels(const std::vector<uint8_t>& asc) const;
     int parseProfile(const std::vector<uint8_t>& asc) const;
+    int sampleRateToIdx(int sampleRate) const;
 
     std::unique_ptr<BufferedStorageDevice> storage_;
+    int audioProfileTypes_ = 0;
+    int audioSampleRateIdx_ = 0;
     int audioSampleRate_ = 0;
     int audioChannels_ = 0;
     std::vector<uint8_t> audioAsc_;
