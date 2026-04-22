@@ -254,24 +254,24 @@ bool runRtspMode(const VideoPipeline::Config& config) {
         auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - lastStatsTime).count();
         if (elapsed >= 3) {
             auto stats = pipeline.getStats();
-            std::cout << "\rFPS - Capt: " << stats.captureFps
-                      << " | Conv: " << stats.convertFps
-                      << " | Det: " << stats.detectFps
-                      << " | OSD: " << stats.osdFps
-                      << " | Enc: " << stats.encodeFps
-                      << " | Queue: " << stats.captureQueueSize
+            std::cout << "\rFPS - Capt:" << stats.captureFps
+                      << " Conv:" << stats.convertFps
+                      << " Det:" << stats.detectFps
+                      << " OSD:" << stats.osdFps
+                      << " Enc:" << stats.encodeFps
+                      << " | Queue:" << stats.captureQueueSize
                       << "/" << stats.convertQueueSize
                       << "/" << stats.detectQueueSize
                       << "/" << stats.osdQueueSize
                       << "/" << stats.h264QueueSize;
             if (config.audio.enable) {
-                std::cout << " | Aud: " << stats.audioCaptureFps
+                std::cout << " | Aud:" << stats.audioCaptureFps
                           << "/" << stats.audioEncodeFps
                           << " (q:" << stats.audioQueueSize << ")";
             }
-            std::cout << " | Drop(enc/stream): " << stats.encodeDrop
+            std::cout << " | Drop(enc/stream):" << stats.encodeDrop
                       << "/" << stats.streamDrop
-                      << " | Deli: " << stats.streamDelivered // Delivered
+                      << " Deli:" << stats.streamDelivered // Delivered
                       << "    " << std::flush;
             lastStatsTime = now;
         }
