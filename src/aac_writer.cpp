@@ -48,13 +48,20 @@ bool AacWriter::init(const std::string& filename, int width, int height, int fps
     audioProfileTypes_ = parseProfile(audioAsc_);
 
     audioSampleRateIdx_ = sampleRateToIdx(audioSampleRate_);
-    if (parseSampleRateIdx(audioAsc_) != audioSampleRateIdx_) {
-        std::cerr << "AacWriter: Invalid audio sample rate: " << parseSampleRateIdx(audioAsc_) << " != " << audioSampleRateIdx_ << std::endl;
+    if (-1 == audioSampleRateIdx_) {
+        std::cerr << "AacWriter: Invalid audio sample rate: " << audioSampleRate_ << std::endl;
         return false;
     }
 
-    if (parseChannels(audioAsc_) != audioChannels_) {
-        std::cerr << "AacWriter: Invalid audio channels: " << parseChannels(audioAsc_) << " != " << audioChannels_ << std::endl;
+    int sampleRateIdx = parseSampleRateIdx(audioAsc_);
+    if ((-1 != sampleRateIdx) && (sampleRateIdx != audioSampleRateIdx_)) {
+        std::cerr << "AacWriter: Invalid audio sample rate index: " << sampleRateIdx << " != " << audioSampleRateIdx_ << std::endl;
+        return false;
+    }
+
+    int channels = parseChannels(audioAsc_);
+    if ((-1 != channels) && (channels != audioChannels_)) {
+        std::cerr << "AacWriter: Invalid audio channels: " << channels << " != " << audioChannels_ << std::endl;
         return false;
     }
 
@@ -87,17 +94,17 @@ void AacWriter::writeVideoFrame(const EncodedFrame& /*frame*/) {
 }
 
 int AacWriter::parseSampleRateIdx(const std::vector<uint8_t>& asc) const {
-    if (asc.empty()) return 4; // 44100 Hz
+    if (asc.empty()) return -1;
     return ((asc[0] << 1) & 0x0F) | ((asc[1] >> 7) & 0x01);
 }
 
 int AacWriter::parseChannels(const std::vector<uint8_t>& asc) const {
-    if (asc.size() < 2) return 1; // 1 channel
+    if (asc.size() < 2) return -1;
     return (asc[1] >> 3) & 0x0F;
 }
 
 int AacWriter::parseProfile(const std::vector<uint8_t>& asc) const {
-    if (asc.empty()) return 0; // AAC Main Profile
+    if (asc.empty()) return 1; // AAC Low Complexity(LC) Profile
     return ((asc[0] >> 3) & 0x1F) - 1;
 }
 
@@ -116,7 +123,7 @@ int AacWriter::sampleRateToIdx(int sampleRate) const {
         case 11025: return 10;
         case 8000: return 11;
         case 7350: return 12;
-        default: return 4; // 44100 Hz
+        default: return -1;
     }
 }
 
