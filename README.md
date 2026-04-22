@@ -7,7 +7,7 @@ A cross-platform webcam capture application with real-time video processing pipe
 - **Real-time webcam capture** - Windows (DirectShow + VFW) and Linux (V4L2) support
 - **JPEG image capture** - Save snapshots manually or automatically
 - **H.264 encoding** - Hardware-accelerated video encoding via Rockchip MPP (Linux) or x264 (cross-platform)
-- **AAC audio encoding** - Real-time audio capture and encoding via ALSA (Linux) or WaveIn (Windows)
+- **AAC audio encoding** - Real-time audio capture and encoding via ALSA (Linux) or WaveIn (Windows), with support for audio-only recording
 - **YUV color space conversion** - Fast I420 conversion using libyuv
 - **RTSP streaming** - Built-in RTSP server for live video and audio streaming
 - **MP4/MPEG-TS recording** - Save video and audio stream to MP4 or MPEG-TS file (with mp4v2)
@@ -122,7 +122,12 @@ Common options:
 - `--audio-channels <n>` - Audio channels: 1=mono, 2=stereo (default: 1)
 - `--audio-bitrate <bps>` - Audio bitrate (default: 128000, FDK-AAC)
 - `--record [file]` - **Enable recording**, optional specify output filename (default: `record_<timestamp>.<format>`)
-- `--format <fmt>` - Recording format: `mp4` or `ts` (default: mp4)
+- `--format <fmt>` - Recording format: `mp4` (default), `ts`, or `aac` (audio-only)
+- `--segment-duration <sec>` - Max duration per file in seconds (default: 300)
+- `--segment-size <MB>` - Max size per file in MB (default: 1024)
+- `--max-files <num>` - Max files to keep in loop mode (default: 100)
+- `--loop` - Enable loop overwrite mode (auto-delete oldest files when limit is reached)
+- `--min-disk-space <MB>` - Minimum free disk space threshold (default: 500)
 - `--help` - Show help
 
 Examples:
@@ -155,8 +160,14 @@ webcam_capture --rtsp --record output
 # RTSP mode with audio and MP4 recording
 webcam_capture --audio --record output
 
+# RTSP mode with audio-only AAC recording (no video)
+webcam_capture --audio --record output --format aac
+
 # RTSP mode with MPEG-TS recording
 webcam_capture --rtsp --record output --format ts
+
+# RTSP mode with 5-minute segment duration and loop recording (max 10 files)
+webcam_capture --rtsp --record mycam --segment-duration 300 --max-files 10 --loop
 
 # JPEG capture mode
 webcam_capture --jpeg
@@ -209,7 +220,7 @@ AACEncoder (FDK-AAC)
     ↓
 FrameQueue
     ├─→ RTSP Server (audio stream)
-    └─→ Video Writer (MP4/TS recording)
+    └─→ Video Writer (MP4/TS/AAC recording)
 ```
 
 ## DirectShow Backend (Windows)
@@ -250,7 +261,43 @@ Frames arrive as compressed `IMediaSample` buffers (e.g. MJPG, YUY2) and are pus
 
 If `ICaptureGraphBuilder2::RenderStream` fails to build the graph automatically, the code falls back to manual pin enumeration and `IGraphBuilder::Connect`.
 
-## Troubleshooting
+## Recording
+
+The program supports three recording formats:
+
+| Format | File Extension | Description                                          |
+| ------ | -------------- | ---------------------------------------------------- |
+| MP4    | `.mp4`         | H.264 video + AAC audio in a standard container     |
+| MPEG-TS | `.ts`         | H.264 + AAC in an MPEG Transport Stream container  |
+| AAC    | `.aac`         | Audio-only raw AAC stream with ADTS headers         |
+
+### AAC File Recording
+
+When `--format aac` is used, only audio is captured and saved — no video encoding or processing occurs. This is useful for standalone audio recording scenarios.
+
+The output `.aac` file contains raw AAC frames with ADTS headers prepended, making it directly playable by most media players and compatible with standard AAC decoders.
+
+### File Management
+
+The program includes a built-in file manager supporting automatic segmentation and loop recording:
+
+**Segmentation** — Files can be split by duration (`--segment-duration`) or size (`--segment-size`). When a segment limit is reached, a new file is created automatically:
+
+```
+output_001.mp4  ← 5 min
+output_002.mp4  ← 5 min
+output_003.mp4  ← 5 min
+```
+
+**Loop Recording** — When `--loop` is enabled, the program automatically deletes the oldest files once `--max-files` is reached, ensuring the disk never fills up:
+
+```
+webcam_capture --rtsp --record mycam --segment-duration 300 --max-files 10 --loop
+```
+
+This keeps the last 10 segment files and overwrites the oldest when a new one starts.
+
+The manager also monitors disk space (`--min-disk-space`) and stops recording gracefully if free space drops below the threshold.
 
 ### ALSA: `Cannot open shared library libasound_module_conf_pulse.so`
 
