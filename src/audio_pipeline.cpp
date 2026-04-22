@@ -129,7 +129,7 @@ void AudioPipeline::audioEncodeLoop() {
         }
 
         // Encode the audio frame
-        EncodedFrame aacFrame = encoder_->encode(frame.data, frame.samples, frame.timestampUs);
+        EncodedFrame aacFrame = encoder_->encode(frame.data, frame.samples * frame.channels, frame.timestampUs);
 
         if (!aacFrame.empty()) {
             // Drop if queue is critically full
