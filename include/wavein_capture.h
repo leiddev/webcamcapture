@@ -46,8 +46,6 @@ private:
 
     std::unique_ptr<FrameQueue<AudioFrame>> frameQueue_;
     std::atomic<bool> running_{false};
-
-#define WM_USER_WIM_DATA (WM_USER + 100)
 };
 
 #endif  // WAVEIN_CAPTURE_H

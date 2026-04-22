@@ -7,7 +7,7 @@
 #include <cstring>
 
 AudioPipeline::AudioPipeline()
-    : running_(false), sampleRate_(44100) {
+    : running_(false), sampleRate_(16000) {
     lastFpsTime_ = std::chrono::steady_clock::now();
 }
 

@@ -118,7 +118,7 @@ Common options:
 - `--detect` - **Enable face detection** with bounding box overlay (default: disabled)
 - `--audio` - **Enable audio capture** (default: disabled)
 - `--audio-device <idx>` - Audio device index: 0,1,2,... (default: auto)
-- `--audio-sample-rate <hz>` - Audio sample rate (default: 44100)
+- `--audio-sample-rate <hz>` - Audio sample rate (default: 16000)
 - `--audio-channels <n>` - Audio channels: 1=mono, 2=stereo (default: 1)
 - `--audio-bitrate <bps>` - Audio bitrate (default: 128000, FDK-AAC)
 - `--record [file]` - **Enable recording**, optional specify output filename (default: `record_<timestamp>.<format>`)
@@ -134,7 +134,7 @@ webcam_capture
 # RTSP mode at 1280x720@30fps with OSD disabled
 webcam_capture --rtsp --width 1280 --height 720 --fps 30 --no-osd
 
-# RTSP mode with audio capture (default: 44100Hz, mono, 128kbps FDK-AAC)
+# RTSP mode with audio capture (default: 16000Hz, mono, 128kbps FDK-AAC)
 webcam_capture --audio
 
 # RTSP mode with audio capture on specific device

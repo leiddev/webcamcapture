@@ -129,7 +129,7 @@ void printUsage(const char* programName) {
     std::cout << "  --min-disk-space <MB>    Min free disk space in MB (default: 500)" << std::endl;
     std::cout << "  --audio                 Enable audio capture (default: disabled)" << std::endl;
     std::cout << "  --audio-device <idx>    Audio device index: 0,1,2,... (default: auto)" << std::endl;
-    std::cout << "  --audio-sample-rate <hz> Audio sample rate (default: 44100)" << std::endl;
+    std::cout << "  --audio-sample-rate <hz> Audio sample rate (default: 16000)" << std::endl;
     std::cout << "  --audio-channels <n>   Audio channels: 1=mono, 2=stereo (default: 1)" << std::endl;
     std::cout << "  --audio-bitrate <bps>   Audio bitrate (default: 128000)" << std::endl;
     std::cout << "  --help             Show this help" << std::endl;

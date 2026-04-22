@@ -11,7 +11,7 @@
 WaveInCapture::WaveInCapture(int deviceIndex)
     : AudioCaptureImpl(deviceIndex)
     , hwi_(nullptr)
-    , sampleRate_(44100)
+    , sampleRate_(16000)
     , channels_(1)
     , frameSize_(1024) {
 }

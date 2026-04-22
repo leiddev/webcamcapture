@@ -5,7 +5,7 @@
 #include <alsa/asoundlib.h>
 
 ALSACapture::ALSACapture(int deviceIndex)
-    : AudioCaptureImpl(deviceIndex), pcm_(nullptr), sampleRate_(44100), channels_(1), frameSize_(1024) {}
+    : AudioCaptureImpl(deviceIndex), pcm_(nullptr), sampleRate_(16000), channels_(1), frameSize_(1024) {}
 
 ALSACapture::~ALSACapture() { close(); }
 
