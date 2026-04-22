@@ -143,6 +143,7 @@ void AacWriter::writeAudioFrame(const EncodedFrame& frame) {
     size_t size = frame.size;
 
     if (!(data[0] == 0xFF && (data[1] & 0xF0) == 0xF0)) {
+        std::cerr << "AacWriter: Invalid ADTS header" << std::endl;
         return;
     }
 
