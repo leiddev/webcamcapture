@@ -13,12 +13,47 @@ WaveInCapture::WaveInCapture(int deviceIndex)
     , hwi_(nullptr)
     , sampleRate_(44100)
     , channels_(1)
-    , frameSize_(1024)
-    , buffer_(nullptr)
-    , bufferSize_(0) {
+    , frameSize_(1024) {
 }
 
 WaveInCapture::~WaveInCapture() { close(); }
+
+// static
+DWORD WINAPI WaveInCapture::WaveInCallbackStatic(HANDLE h, UINT msg, DWORD_PTR instance, DWORD_PTR p1, DWORD_PTR p2) {
+    auto* self = reinterpret_cast<WaveInCapture*>(instance);
+    return self->WaveInCallback(h, msg, p1, p2);
+}
+
+DWORD WaveInCapture::WaveInCallback(HANDLE h, UINT msg, DWORD_PTR p1, DWORD_PTR p2) {
+    (void)h; (void)p2;
+    if (!running_)
+        return 0;
+
+    switch (msg) {
+    case WIM_DATA: {
+        auto* hdr = reinterpret_cast<WAVEHDR*>(p1);
+        if (hdr->lpData && hdr->dwBytesRecorded > 0) {
+            int samples = hdr->dwBytesRecorded / (channels_ * sizeof(int16_t));
+            auto ts = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - startTimestamp_);
+            AudioFrame f(reinterpret_cast<int16_t*>(hdr->lpData), samples, channels_, sampleRate_, ts.count());
+            frameQueue_->tryPush(std::move(f));
+        }
+        // Immediately recycle buffer - prepare was done once at open()
+        hdr->dwBytesRecorded = 0;
+        hdr->dwFlags = 0;
+        waveInPrepareHeader(hwi_, hdr, sizeof(WAVEHDR));
+        waveInAddBuffer(hwi_, hdr, sizeof(WAVEHDR));
+        break;
+    }
+    case WIM_OPEN:
+        std::cout << "WaveInCapture: open" << std::endl;
+        break;
+    case WIM_CLOSE:
+        std::cout << "WaveInCapture: close" << std::endl;
+        break;
+    }
+    return 0;
+}
 
 bool WaveInCapture::open(int deviceIndex) {
     close();
@@ -31,92 +66,79 @@ bool WaveInCapture::open(int deviceIndex) {
     waveFmt_.wBitsPerSample = 16;
     waveFmt_.cbSize = 0;
 
+    frameQueue_ = std::make_unique<FrameQueue<AudioFrame>>(NUM_BUFFERS * 2);
+    running_ = true;
+
     UINT devId = (deviceIndex >= 0) ? static_cast<UINT>(deviceIndex) : WAVE_MAPPER;
 
     MMRESULT result = waveInOpen(&hwi_, devId, &waveFmt_,
-                                 0, 0, CALLBACK_NULL);
+                                 reinterpret_cast<DWORD_PTR>(&WaveInCallbackStatic),
+                                 reinterpret_cast<DWORD_PTR>(this),
+                                 CALLBACK_FUNCTION);
     if (result != MMSYSERR_NOERROR) {
         std::cerr << "WaveInCapture: waveInOpen failed, err=" << result << std::endl;
-        hwi_ = nullptr;
+        close();
         return false;
     }
 
-    bufferSize_ = frameSize_ * channels_ * sizeof(int16_t);
-    buffer_ = new int16_t[bufferSize_ / sizeof(int16_t)];
+    int bufferSize = frameSize_ * channels_ * sizeof(int16_t);
+    buffers_.resize(NUM_BUFFERS);
+    headers_.resize(NUM_BUFFERS);
+    for (int i = 0; i < NUM_BUFFERS; ++i) {
+        buffers_[i] = new int16_t[bufferSize / sizeof(int16_t)];
+        headers_[i] = {};
+        headers_[i].lpData = reinterpret_cast<LPSTR>(buffers_[i]);
+        headers_[i].dwBufferLength = static_cast<DWORD>(bufferSize);
 
+        MMRESULT r = waveInPrepareHeader(hwi_, &headers_[i], sizeof(WAVEHDR));
+        if (r != MMSYSERR_NOERROR) {
+            std::cerr << "WaveInCapture: waveInPrepareHeader failed, i=" << i << ", err=" << r << std::endl;
+            close();
+            return false;
+        }
+
+        r = waveInAddBuffer(hwi_, &headers_[i], sizeof(WAVEHDR));
+        if (r != MMSYSERR_NOERROR) {
+            std::cerr << "WaveInCapture: waveInAddBuffer failed, i=" << i << ", err=" << r << std::endl;
+            close();
+            return false;
+        }
+    }
+
+    startTimestamp_ = std::chrono::steady_clock::now();
     result = waveInStart(hwi_);
     if (result != MMSYSERR_NOERROR) {
         std::cerr << "WaveInCapture: waveInStart failed, err=" << result << std::endl;
-        delete[] buffer_;
-        buffer_ = nullptr;
-        waveInClose(hwi_);
-        hwi_ = nullptr;
+        close();
         return false;
     }
-
-    // Record the start time
-    startTimestamp_ = std::chrono::steady_clock::now();
 
     return true;
 }
 
 void WaveInCapture::close() {
+    running_ = false;
+
     if (hwi_) {
+        waveInStop(hwi_);
         waveInReset(hwi_);
+        for (int i = 0; i < NUM_BUFFERS && i < static_cast<int>(headers_.size()); ++i) {
+            waveInUnprepareHeader(hwi_, &headers_[i], sizeof(WAVEHDR));
+        }
         waveInClose(hwi_);
         hwi_ = nullptr;
     }
-    if (buffer_) {
-        delete[] buffer_;
-        buffer_ = nullptr;
+    for (int i = 0; i < static_cast<int>(buffers_.size()); ++i) {
+        delete[] buffers_[i];
     }
+    buffers_.clear();
+    headers_.clear();
+    frameQueue_.reset();
 }
 
 bool WaveInCapture::read(AudioFrame& frame) {
-    if (!hwi_ || !buffer_) return false;
-
-    WAVEHDR hdr = {};
-    hdr.lpData = reinterpret_cast<LPSTR>(buffer_);
-    hdr.dwBufferLength = static_cast<DWORD>(bufferSize_);
-
-    MMRESULT result = waveInPrepareHeader(hwi_, &hdr, sizeof(WAVEHDR));
-    if (result != MMSYSERR_NOERROR) {
-        return false;
-    }
-
-    result = waveInAddBuffer(hwi_, &hdr, sizeof(WAVEHDR));
-    if (result != MMSYSERR_NOERROR) {
-        waveInUnprepareHeader(hwi_, &hdr, sizeof(WAVEHDR));
-        return false;
-    }
-
-    int waitCount = 0;
-    while (!(hdr.dwFlags & WHDR_DONE) && waitCount < 50) {
-        Sleep(1);
-        ++waitCount;
-    }
-
-    waveInUnprepareHeader(hwi_, &hdr, sizeof(WAVEHDR));
-
-    if (!(hdr.dwFlags & WHDR_DONE)) {
-        return false;
-    }
-
-    if (hdr.dwBytesRecorded == 0) {
-        return false;
-    }
-
-    int samples = static_cast<int>(hdr.dwBytesRecorded) / (channels_ * sizeof(int16_t));
-    int16_t* data = new int16_t[samples * channels_];
-    memcpy(data, buffer_, hdr.dwBytesRecorded);
-
-    // Capture monotonic timestamp using steady_clock
-    auto currentTimestamp = std::chrono::steady_clock::now();
-    auto timestampUs = std::chrono::duration_cast<std::chrono::microseconds>(currentTimestamp - startTimestamp_);
-
-    frame = AudioFrame(data, samples, channels_, sampleRate_, timestampUs.count());
-    delete[] data;
-    return true;
+    if (!hwi_ || !frameQueue_) return false;
+    return frameQueue_->tryPop(frame);
 }
 
 bool WaveInCapture::isOpened() const { return hwi_ != nullptr; }
