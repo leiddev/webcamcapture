@@ -16,6 +16,7 @@ include(3rdparty/mp4v2.cmake)
 include(3rdparty/fdk-aac.cmake)
 if(UNIX)
     include(3rdparty/rockchip-mpp.cmake)
+    include(3rdparty/rockchip-librga.cmake)
     include(3rdparty/alsa-lib.cmake)
 endif()
 
@@ -41,7 +42,7 @@ else()
         src/alsa_capture.cpp
         src/rockchip_encoder.cpp
     )
-    target_link_libraries(webcam_capture alsa-lib rockchip-mpp ${CMAKE_THREAD_LIBS_INIT})
+    target_link_libraries(webcam_capture alsa-lib rockchip-mpp rockchip-librga ${CMAKE_THREAD_LIBS_INIT})
 endif()
 
 target_sources(webcam_capture PRIVATE
