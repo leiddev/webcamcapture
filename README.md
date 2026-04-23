@@ -344,4 +344,4 @@ Replace `<build-dir>` with your actual build directory, e.g. `build` or `out/bui
 
 ## License
 
-This project is for educational and personal use.
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
