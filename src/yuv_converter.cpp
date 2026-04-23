@@ -24,21 +24,6 @@ bool YuvConverter::init(int width, int height, OutputFormat format) {
     return true;
 }
 
-bool YuvConverter::convert(const uint8_t* srcData, int srcWidth, int srcHeight,
-                         uint8_t* dstYuv) {
-    if (!srcData || !dstYuv || srcWidth <= 0 || srcHeight <= 0) {
-        return false;
-    }
-
-    if (srcWidth == width_ && srcHeight == height_) {
-        if (format_ == OutputFormat::I420) {
-            return convertRgbToI420(srcData, dstYuv);
-        }
-    }
-
-    return false;
-}
-
 bool YuvConverter::convertRgbToI420(const uint8_t* rgb24, uint8_t* i420Out) {
     if (!rgb24 || !i420Out) {
         return false;
