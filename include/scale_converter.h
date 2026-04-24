@@ -75,7 +75,8 @@ private:
 class RgaScaleConverter : public ScaleConverter {
 public:
     bool init(int, int, int, int) override { return false; }
-    bool convert(const uint8_t*, const uint8_t*, const uint8_t*, ScaleResult&) override { return false; }
+    bool init(int, int, float) override { return false; }
+    bool convert(const uint8_t* dataIn, ScaledPic&) override { return false; }
     std::string getName() const override { return "RGA"; }
     bool isAvailable() const override { return false; }
 };

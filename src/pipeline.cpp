@@ -388,10 +388,10 @@ void VideoPipeline::detectLoop() {
             } else {
                 faces = faceDetector_->detect(scaledPic.data, scaledPic.width, scaledPic.height, scaledPic.stride);
                 for (auto& face : faces) {
-                    face.x = face.x / scaledPic.scaleFactor;
-                    face.y = face.y / scaledPic.scaleFactor;
-                    face.width = face.width / scaledPic.scaleFactor;
-                    face.height = face.height / scaledPic.scaleFactor;
+                    face.x = static_cast<int>(face.x / scaledPic.scaleFactor);
+                    face.y = static_cast<int>(face.y / scaledPic.scaleFactor);
+                    face.width = static_cast<int>(face.width / scaledPic.scaleFactor);
+                    face.height = static_cast<int>(face.height / scaledPic.scaleFactor);
                 }
             }
         }
