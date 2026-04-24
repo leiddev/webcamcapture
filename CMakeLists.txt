@@ -51,7 +51,8 @@ target_sources(webcam_capture PRIVATE
     src/webcam_factory.cpp
     src/audio_capture_interface.cpp
     src/audio_capture_factory.cpp
-    src/yuv_converter.cpp
+    src/rgb_converter.cpp
+    src/jpeg_converter.cpp
     src/x264_encoder.cpp
     src/h264_encoder_factory.cpp
     src/rtsp_server.cpp

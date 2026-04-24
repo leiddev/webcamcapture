@@ -87,9 +87,14 @@ bool VideoPipeline::initCapture() {
 }
 
 bool VideoPipeline::initConverter() {
-    converter_ = std::make_unique<YuvConverter>();
-    if (!converter_->init(config_.width, config_.height)) {
-        std::cerr << "Failed to initialize YUV converter" << std::endl;
+    rgbConverter_ = std::make_unique<RgbConverter>();
+    if (!rgbConverter_->init(config_.width, config_.height)) {
+        std::cerr << "Failed to initialize RGB converter" << std::endl;
+        return false;
+    }
+    jpegConverter_ = std::make_unique<JpegConverter>();
+    if (!jpegConverter_->init(config_.width, config_.height)) {
+        std::cerr << "Failed to initialize JPEG converter" << std::endl;
         return false;
     }
     return true;
@@ -336,6 +341,9 @@ void VideoPipeline::captureLoop() {
 
 void VideoPipeline::convertLoop() {
     std::cout << "Convert thread started" << std::endl;
+    size_t outSize = rgbConverter_->getOutputSize();
+    std::vector<uint8_t> outData(outSize);
+    bool success = false;
 
     while (running_) {
         WebcamFrame frame;
@@ -344,23 +352,21 @@ void VideoPipeline::convertLoop() {
             continue;
         }
 
-        YuvData yuvData(std::vector<uint8_t>(converter_->getOutputSize()), frame.timestampUs);
-
-        bool success = false;
         if (frame.isJpeg) {
-            success = converter_->convertJpegToI420(frame.data, frame.size, yuvData.data_ptr());
+            success = jpegConverter_->toYUV420P(frame.data, frame.size, outData.data());
         } else {
             if (config_.width * config_.height * 3 > frame.size) {
                 std::cout << "Error RGB24 frame size: " << frame.size << std::endl;
                 continue;
             }
-            success = converter_->convertRgbToI420(frame.data, yuvData.data_ptr());
+            success = rgbConverter_->toYUV420P(frame.data, outData.data());
         }
 
         if (!success) {
             continue;
         }
 
+        YuvData yuvData(outData.data(), outData.size(), frame.timestampUs);
         convertQueue_.tryPush(std::move(yuvData));
         fpsCounters_[StageIdx::Convert]++;
     }
