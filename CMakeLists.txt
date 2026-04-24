@@ -41,6 +41,7 @@ else()
         src/v4l2_capture.cpp
         src/alsa_capture.cpp
         src/rockchip_encoder.cpp
+        src/dma_alloc.cpp
     )
     target_link_libraries(webcam_capture alsa-lib rockchip-mpp rockchip-librga ${CMAKE_THREAD_LIBS_INIT})
 endif()
@@ -67,6 +68,9 @@ target_sources(webcam_capture PRIVATE
     src/video_file_manager.cpp
     src/aac_encoder.cpp
     src/audio_pipeline.cpp
+    src/scale_converter.cpp
+    src/scale_converter_libyuv.cpp
+    src/scale_converter_rga.cpp
 )
 
 # for libfacedetection

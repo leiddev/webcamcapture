@@ -8,8 +8,6 @@
 #include <mutex>
 #include <cstring>
 
-#include "libyuv/convert_argb.h"
-
 VideoPipeline::VideoPipeline()
     : running_(false) {
     lastFpsTime_ = std::chrono::steady_clock::now();
@@ -103,7 +101,15 @@ bool VideoPipeline::initDetect() {
         std::cerr << "Failed to initialize detector" << std::endl;
         return false;
     }
-    std::cout << "Face detection enabled" << std::endl;
+
+    float scaleFactor = config_.width >= 1280 ? 0.25f : (config_.width >= 720 ? 0.5f : 1);
+
+    scaleConverter_ = createScaleConverter(ScaleConverterType::Auto);
+    if (!scaleConverter_->init(config_.width, config_.height, scaleFactor)) {
+        std::cerr << "Failed to initialize scale converter (" << scaleConverter_->getName() << ")" << std::endl;
+        return false;
+    }
+    std::cout << "Face detection enabled (scale converter: " << scaleConverter_->getName() << ")" << std::endl;
     return true;
 }
 
@@ -364,30 +370,10 @@ void VideoPipeline::convertLoop() {
 
 void VideoPipeline::detectLoop() {
     std::cout << "Detect thread started" << std::endl;
-
-    const int width = config_.width;
-    const int height = config_.height;
-    const int ySize = width * height;
-    const int uvSize = ySize / 4;
-
-    const int scale = width >= 1280 ? 4 : (width >= 720 ? 2 : 1);
-    const int detectWidth = width / scale;
-    const int detectHeight = height / scale;
-    const int detectStride = detectWidth * 3;
-    const int detectYSize = detectWidth * detectHeight;
-    const int detectUvSize = detectYSize / 4;
-
-    std::vector<uint8_t> scaledYuvData(detectWidth * detectHeight + detectWidth * detectHeight / 2);
-    std::vector<uint8_t> scaledRgbData(detectWidth * detectHeight * 3);
-
-    uint8_t* const scaleYPlane = scaledYuvData.data();
-    uint8_t* const scaleUPlane = scaledYuvData.data() + detectYSize;
-    uint8_t* const scaleVPlane = scaledYuvData.data() + detectYSize + detectUvSize;
-
     int frameCount = 0;
     const int detectInterval = 3;
-
     std::vector<FaceRectangle> faces;
+    ScaledPic scaledPic;
 
     while (running_) {
         YuvData yuvData;
@@ -397,36 +383,16 @@ void VideoPipeline::detectLoop() {
         }
 
         if (++frameCount % detectInterval == 0) {
-            const uint8_t* yPlane = yuvData.data_ptr();
-            const uint8_t* uPlane = yuvData.data_ptr() + ySize;
-            const uint8_t* vPlane = yuvData.data_ptr() + ySize + uvSize;
-
-            libyuv::I420Scale(yPlane, width,
-              uPlane, width >> 1,
-              vPlane, width >> 1,
-              width, height,
-              scaleYPlane, detectWidth,
-              scaleUPlane, detectWidth >> 1,
-              scaleVPlane, detectWidth >> 1,
-              detectWidth, detectHeight,
-              libyuv::kFilterNone
-            );
-
-            libyuv::I420ToRGB24(
-                scaleYPlane, detectWidth,
-                scaleUPlane, detectWidth >> 1,
-                scaleVPlane, detectWidth >> 1,
-                scaledRgbData.data(),
-                detectStride,
-                detectWidth, detectHeight
-            );
-
-            faces = faceDetector_->detect(scaledRgbData.data(), detectWidth, detectHeight, detectStride);
-            for (auto& face : faces) {
-                face.x = face.x * scale;
-                face.y = face.y * scale;
-                face.width = face.width * scale;
-                face.height = face.height * scale;
+            if (!scaleConverter_->convert(yuvData.data_ptr(), scaledPic)) {
+                std::cerr << "Scale conversion failed, skipping frame" << std::endl;
+            } else {
+                faces = faceDetector_->detect(scaledPic.data, scaledPic.width, scaledPic.height, scaledPic.stride);
+                for (auto& face : faces) {
+                    face.x = face.x / scaledPic.scaleFactor;
+                    face.y = face.y / scaledPic.scaleFactor;
+                    face.width = face.width / scaledPic.scaleFactor;
+                    face.height = face.height / scaledPic.scaleFactor;
+                }
             }
         }
 

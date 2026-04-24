@@ -21,6 +21,7 @@
 #include "video_file_manager.h"
 #include "audio_pipeline.h"
 #include "yuv_data.h"
+#include "scale_converter.h"
 
 using YuvFrameQueue  = FrameQueue<YuvData>;
 using H264FrameQueue = FrameQueue<EncodedFrame>;
@@ -129,6 +130,7 @@ private:
     std::unique_ptr<YuvConverter> converter_;
     std::unique_ptr<OsdRenderer> osdRenderer_;
     std::unique_ptr<FaceDetector> faceDetector_;
+    std::unique_ptr<ScaleConverter> scaleConverter_;
     std::unique_ptr<H264Encoder> encoder_;
     std::unique_ptr<RtspServer> rtspServer_;
     std::unique_ptr<VideoWriter> writer_;
