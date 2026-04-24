@@ -31,6 +31,7 @@ All third-party dependencies are integrated in `3rdparty/` and built automatical
 | libyuv           | YUV color space conversion                    |
 | x264             | H.264 software encoding (cross-platform)      |
 | rockchip-mpp     | H.264 hardware encoding (Linux/Rockchip only) |
+| rockchip-librga  | 2D hardware accelerator (Linux/Rockchip only) |
 | live555          | RTSP streaming server                         |
 | freetype         | Font rendering for OSD text                   |
 | libfacedetection | CNN-based face detection                      |
