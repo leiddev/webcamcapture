@@ -341,7 +341,8 @@ void VideoPipeline::captureLoop() {
 
 void VideoPipeline::convertLoop() {
     std::cout << "Convert thread started" << std::endl;
-    size_t outSize = rgbConverter_->getOutputSize();
+
+    size_t outSize = config_.width * config_.height * 3 / 2;
     std::vector<uint8_t> outData(outSize);
     bool success = false;
 

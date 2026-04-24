@@ -5,7 +5,7 @@
 #include <libyuv.h>
 
 JpegConverter::JpegConverter()
-    : width_(0), height_(0), outputSize_(0) {
+    : width_(0), height_(0) {
 }
 
 JpegConverter::~JpegConverter() {
@@ -14,7 +14,6 @@ JpegConverter::~JpegConverter() {
 bool JpegConverter::init(int width, int height) {
     width_ = width;
     height_ = height;
-    outputSize_ = static_cast<size_t>(width) * height * 3 / 2;
 
     return true;
 }

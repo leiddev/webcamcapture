@@ -5,7 +5,7 @@
 #include <libyuv.h>
 
 RgbConverter::RgbConverter()
-    : width_(0), height_(0), outputSize_(0) {
+    : width_(0), height_(0) {
 }
 
 RgbConverter::~RgbConverter() {
@@ -14,7 +14,6 @@ RgbConverter::~RgbConverter() {
 bool RgbConverter::init(int width, int height) {
     width_ = width;
     height_ = height;
-    outputSize_ = static_cast<size_t>(width) * height * 3 / 2;
 
     return true;
 }
