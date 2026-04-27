@@ -1,13 +1,13 @@
-#ifndef JPEG_CONVERTER_H
-#define JPEG_CONVERTER_H
+#ifndef JPEG_DECODER_H
+#define JPEG_DECODER_H
 
 #include <cstdint>
 #include <cstdlib>
 
-class JpegConverter {
+class JpegDecoder {
 public:
-    JpegConverter();
-    ~JpegConverter();
+    JpegDecoder();
+    ~JpegDecoder();
 
     bool init(int width, int height);
 
@@ -21,4 +21,4 @@ private:
     int height_;
 };
 
-#endif // JPEG_CONVERTER_H
+#endif // JPEG_DECODER_H

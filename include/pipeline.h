@@ -12,7 +12,7 @@
 #include "webcam_interface.h"
 #include "frame_queue.h"
 #include "rgb_converter.h"
-#include "jpeg_converter.h"
+#include "jpeg_decoder.h"
 #include "h264_encoder.h"
 #include "h264_encoder_factory.h"
 #include "rtsp_server.h"
@@ -129,7 +129,7 @@ private:
 
     std::unique_ptr<WebcamCapture> webcam_;
     std::unique_ptr<RgbConverter> rgbConverter_;
-    std::unique_ptr<JpegConverter> jpegConverter_;
+    std::unique_ptr<JpegDecoder> jpegDecoder_;
     std::unique_ptr<OsdRenderer> osdRenderer_;
     std::unique_ptr<FaceDetector> faceDetector_;
     std::unique_ptr<ScaleConverter> scaleConverter_;

@@ -92,8 +92,8 @@ bool VideoPipeline::initConverter() {
         std::cerr << "Failed to initialize RGB converter" << std::endl;
         return false;
     }
-    jpegConverter_ = std::make_unique<JpegConverter>();
-    if (!jpegConverter_->init(config_.width, config_.height)) {
+    jpegDecoder_ = std::make_unique<JpegDecoder>();
+    if (!jpegDecoder_->init(config_.width, config_.height)) {
         std::cerr << "Failed to initialize JPEG converter" << std::endl;
         return false;
     }
@@ -354,7 +354,7 @@ void VideoPipeline::convertLoop() {
         }
 
         if (frame.isJpeg) {
-            success = jpegConverter_->toYUV420P(frame.data, frame.size, outData.data());
+            success = jpegDecoder_->toYUV420P(frame.data, frame.size, outData.data());
         } else {
             if (config_.width * config_.height * 3 > frame.size) {
                 std::cout << "Error RGB24 frame size: " << frame.size << std::endl;

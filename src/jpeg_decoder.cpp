@@ -1,24 +1,24 @@
-#include "jpeg_converter.h"
+#include "jpeg_decoder.h"
 
 #include <cstring>
 #include <iostream>
 #include <libyuv.h>
 
-JpegConverter::JpegConverter()
+JpegDecoder::JpegDecoder()
     : width_(0), height_(0) {
 }
 
-JpegConverter::~JpegConverter() {
+JpegDecoder::~JpegDecoder() {
 }
 
-bool JpegConverter::init(int width, int height) {
+bool JpegDecoder::init(int width, int height) {
     width_ = width;
     height_ = height;
 
     return true;
 }
 
-bool JpegConverter::toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* i420Out) {
+bool JpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* i420Out) {
     if (!jpegData || jpegSize == 0 || !i420Out) {
         return false;
     }
