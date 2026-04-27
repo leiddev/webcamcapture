@@ -112,6 +112,10 @@ public:
     // getDeviceInfo: Query name/path for a device by index (static)
     static bool getDeviceInfo(int index, std::string& name, std::string& path) { return false; }
 
+    // checkDeviceStatus: Check for device disconnection or errors
+    // Returns false if device is lost. Override in backend-specific implementations.
+    virtual bool checkDeviceStatus() { return true; }
+
 protected:
     int deviceIndex;
     int width;
@@ -174,6 +178,8 @@ public:
 
     // getDeviceInfo: Query name/path for a device by index
     static bool getDeviceInfo(CaptureBackend backend, int index, std::string& name, std::string& path);
+
+    bool checkDeviceStatus();
 
 private:
     std::unique_ptr<WebcamCaptureImpl> impl;

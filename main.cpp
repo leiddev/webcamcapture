@@ -249,6 +249,10 @@ bool runRtspMode(const VideoPipeline::Config& config) {
             std::cout << "\nQuitting..." << std::endl;
             break;
         }
+        if (pipeline.wasDeviceLost()) {
+            std::cerr << "Pipeline exited due to device loss" << std::endl;
+            break;
+        }
 
         auto now = std::chrono::steady_clock::now();
         auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - lastStatsTime).count();

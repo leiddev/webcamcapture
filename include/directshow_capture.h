@@ -42,6 +42,7 @@ public:
   static int getDeviceCount();
   static bool getDeviceInfo(int index, std::string& name, std::string& path);
   static std::vector<PixelFormat> getSupportedFormats(int deviceIndex);
+  bool checkDeviceStatus();
 
 private:
   bool initCapture();

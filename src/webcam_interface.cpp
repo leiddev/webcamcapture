@@ -89,3 +89,8 @@ int WebcamCapture::getDeviceCount(CaptureBackend backend) {
 bool WebcamCapture::getDeviceInfo(CaptureBackend backend, int index, std::string& name, std::string& path) {
     return WebcamFactory::getDeviceInfo(backend, index, name, path);
 }
+
+bool WebcamCapture::checkDeviceStatus() {
+    if (!impl) return false;
+    return impl->checkDeviceStatus();
+}

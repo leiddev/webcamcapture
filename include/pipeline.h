@@ -86,6 +86,7 @@ public:
     void stop();
 
     bool isRunning() const { return running_; }
+    bool wasDeviceLost() const { return deviceLost_.load(); }
 
     Stats getStats();
 
@@ -156,6 +157,7 @@ private:
     std::thread recordThread_;
 
     std::atomic<bool> running_;
+    std::atomic<bool> deviceLost_{ false };
 
     Config config_;
 

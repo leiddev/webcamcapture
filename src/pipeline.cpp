@@ -328,7 +328,12 @@ void VideoPipeline::captureLoop() {
         WebcamFrame frame = webcam_->read();
 
         if (frame.empty()) {
+            // A short sleep keeps CPU usage low while waiting for frames
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            if (!webcam_->checkDeviceStatus()) {
+                std::cerr << "Video capture device lost!" << std::endl;
+                deviceLost_.store(true);
+            }
             continue;
         }
 

@@ -16,6 +16,7 @@
 #include <mutex>
 #include <chrono>
 #include <initguid.h>
+#include <sstream>
 #include "webcam_interface.h"
 #include "directshow_capture.h"
 
@@ -660,6 +661,7 @@ DirectShowCapture::~DirectShowCapture() {
 void DirectShowCapture::cleanup() {
     g_captureRunning = false;
     g_frameQueue = nullptr;
+    isConnected = false;
 
     if (pControl) {
         pControl->Stop();
@@ -681,8 +683,6 @@ void DirectShowCapture::cleanup() {
         pEvent->Release();
         pEvent = nullptr;
     }
-
-    isConnected = false;
 }
 
 // initCapture: Build DirectShow filter graph for camera capture
@@ -907,6 +907,64 @@ bool DirectShowCapture::retrieve(WebcamFrame& frame) {
         return true;
     }
     return false;
+}
+
+// checkDeviceStatus: Poll DirectShow events and detect device disconnection
+// Returns false if device is lost or error occurred. Call this periodically from
+// the capture loop or user code to detect async device events (EC_DEVICE_LOST,
+// EC_ERRORABORT, etc.).
+bool DirectShowCapture::checkDeviceStatus() {
+    if (!pEvent || !isConnected)
+        return false;
+
+    long evCode = 0;
+    LONG_PTR param1 = 0, param2 = 0;
+
+    // Poll with 0 timeout - non-blocking so it doesn't stall the caller's thread
+    while (pEvent->GetEvent(&evCode, &param1, &param2, 0) == S_OK) {
+        bool fatal = false;
+        std::ostringstream msg;
+
+        switch (evCode) {
+            case EC_DEVICE_LOST:
+                msg << "Device lost (disconnected)";
+                if (param2 == 0) {
+                    // param2 == 0: device is genuinely gone
+                    // param2 != 0: device temporarily lost (re-enumeration in progress)
+                    msg << " - permanently removed";
+                    fatal = true;
+                } else {
+                    msg << " - temporarily unavailable";
+                }
+                break;
+            case EC_ERRORABORT:
+                msg << "Capture error abort (hr=0x" << std::hex << (HRESULT)param1 << std::dec << ")";
+                fatal = true;
+                break;
+            case EC_STREAM_ERROR_STOPPED:
+                msg << "Stream error - capture stopped";
+                fatal = true;
+                break;
+            case EC_COMPLETE:
+                msg << "Capture complete (end of stream)";
+                break;
+            default:
+                break;
+        }
+
+        pEvent->FreeEventParams(evCode, param1, param2);
+
+        if (!msg.str().empty()) {
+            std::cerr << "DirectShow: " << msg.str() << std::endl;
+        }
+
+        if (fatal) {
+            isConnected = false;
+            return false;
+        }
+    }
+
+    return true;
 }
 
 // setFormat: Update pixel format (applied on next open)
