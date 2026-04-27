@@ -4,31 +4,13 @@
 
 #include "im2d.hpp"
 #include "RgaUtils.h"
-#include "dma_alloc.h"
+#include "rga_buffer.h"
 
-#include <iostream>
 #include <cstring>
+#include <iostream>
 #include <sys/stat.h>
 
 RgaScaleConverter::~RgaScaleConverter() {
-    if (dstHandle_) {
-        releasebuffer_handle(dstHandle_);
-        dstHandle_ = 0;
-    }
-    if (srcHandle_) {
-        releasebuffer_handle(srcHandle_);
-        srcHandle_ = 0;
-    }
-    if (srcBuf_) {
-        dma_buf_free(srcBufSize_, &srcDmaFd_, srcBuf_);
-        srcDmaFd_ = 0;
-        srcBuf_ = nullptr;
-    }
-    if (dstBuf_) {
-        dma_buf_free(dstBufSize_, &dstDmaFd_, dstBuf_);
-        dstDmaFd_ = 0;
-        dstBuf_ = nullptr;
-    }
 }
 
 bool RgaScaleConverter::init(int srcWidth, int srcHeight,
@@ -43,52 +25,20 @@ bool RgaScaleConverter::init(int srcWidth, int srcHeight,
     srcFormat_ = RK_FORMAT_YCbCr_420_P;
     dstFormat_ = RK_FORMAT_BGR_888;
 
-    srcBufSize_ = srcW_ * srcH_ * get_bpp_from_format(srcFormat_);
-    dstBufSize_ = dstW_ * dstH_ * get_bpp_from_format(dstFormat_);
+    size_t srcSize = srcW_ * srcH_ * get_bpp_from_format(srcFormat_);
+    size_t dstSize = dstW_ * dstH_ * get_bpp_from_format(dstFormat_);
 
-    /*
-     * Allocate dma_buf within 4G from dma32_heap,
-     * return dma_fd and virtual address.
-     */
-    int ret = dma_buf_alloc(DMA_HEAP_DMA32_UNCACHED_PATH, srcBufSize_, &srcDmaFd_, (void **)&srcBuf_);
-    if (ret < 0) {
-        std::cerr << "RgaScaleConverter: alloc src dma32_heap buffer failed (" << ret << ")!" << std::endl;
-        srcDmaFd_ = 0;
-        srcBuf_ = nullptr;
+    if (!srcBuf_.allocate(srcSize))
         return false;
-    }
 
-    ret = dma_buf_alloc(DMA_HEAP_DMA32_UNCACHED_PATH, dstBufSize_, &dstDmaFd_, (void **)&dstBuf_);
-    if (ret < 0) {
-        std::cerr << "RgaScaleConverter: alloc dst dma32_heap buffer failed (" << ret << ")!" << std::endl;
-        dma_buf_free(srcBufSize_, &srcDmaFd_, srcBuf_);
-        srcDmaFd_ = 0;
-        srcBuf_ = nullptr;
-        dstDmaFd_ = 0;
-        dstBuf_ = nullptr;
+    if (!dstBuf_.allocate(dstSize))
         return false;
-    }
 
-    /*
-     * Import the allocated dma_fd into RGA by calling
-     * importbuffer_fd, and use the returned buffer_handle
-     * to call RGA to process the image.
-     */
-    srcHandle_ = importbuffer_fd(srcDmaFd_, srcBufSize_);
-    dstHandle_ = importbuffer_fd(dstDmaFd_, dstBufSize_);
-    if (srcHandle_ == 0 || dstHandle_ == 0) {
-        std::cerr << "RgaScaleConverter: importbuffer failed!" << std::endl;
-        dma_buf_free(srcBufSize_, &srcDmaFd_, srcBuf_);
-        srcDmaFd_ = 0;
-        srcBuf_ = nullptr;
-        dma_buf_free(dstBufSize_, &dstDmaFd_, dstBuf_);
-        dstDmaFd_ = 0;
-        dstBuf_ = nullptr;
+    if (!srcBuf_.import() || !dstBuf_.import())
         return false;
-    }
 
-    srcImg_ = wrapbuffer_handle(srcHandle_, srcW_, srcH_, srcFormat_);
-    dstImg_ = wrapbuffer_handle(dstHandle_, dstW_, dstH_, dstFormat_);
+    srcImg_ = wrapbuffer_handle(srcBuf_.handle(), srcW_, srcH_, srcFormat_);
+    dstImg_ = wrapbuffer_handle(dstBuf_.handle(), dstW_, dstH_, dstFormat_);
 
     return true;
 }
@@ -107,7 +57,7 @@ bool RgaScaleConverter::init(int srcWidth, int srcHeight, float scaleFactor) {
 bool RgaScaleConverter::convert(const uint8_t* dataIn, ScaledPic& out) {
 
     // Copy the source image to the source buffer.
-    memcpy(srcBuf_, dataIn, srcBufSize_);
+    memcpy(srcBuf_.data(), dataIn, srcBuf_.size());
 
     im_rect srcRect = { 0, 0, srcW_, srcH_ };
     im_rect dstRect = { 0, 0, dstW_, dstH_ };
@@ -123,11 +73,11 @@ bool RgaScaleConverter::convert(const uint8_t* dataIn, ScaledPic& out) {
         return false;
     }
 
-    out.data   = reinterpret_cast<uint8_t*>(dstBuf_);
-    out.width  = dstW_;
-    out.height = dstH_;
-    out.stride = dstW_ * get_bpp_from_format(dstFormat_);
-    out.scaleFactor = scaleFactor_;
+    out.data         = reinterpret_cast<uint8_t*>(dstBuf_.data());
+    out.width        = dstW_;
+    out.height       = dstH_;
+    out.stride       = dstW_ * get_bpp_from_format(dstFormat_);
+    out.scaleFactor  = scaleFactor_;
     return true;
 }
 

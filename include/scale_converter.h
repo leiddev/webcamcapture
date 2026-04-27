@@ -8,6 +8,7 @@
 
 #ifdef __linux__
 #include "im2d_type.h"
+#include "rga_buffer.h"
 #endif
 
 struct ScaledPic {
@@ -55,7 +56,7 @@ private:
 #ifdef __linux__
 class RgaScaleConverter : public ScaleConverter {
 public:
-    ~RgaScaleConverter() override;  
+    ~RgaScaleConverter() override;
     bool init(int srcWidth, int srcHeight,
               int dstWidth, int dstHeight) override;
     bool init(int srcWidth, int srcHeight, float scaleFactor);
@@ -65,11 +66,12 @@ public:
 
 private:
     int srcFormat_ = 0, dstFormat_ = 0;
-    int srcBufSize_ = 0, dstBufSize_ = 0;
-    int srcDmaFd_ = 0, dstDmaFd_ = 0;
-    void *srcBuf_ = nullptr, *dstBuf_ = nullptr;
-    rga_buffer_handle_t srcHandle_ = 0, dstHandle_ = 0;
-    rga_buffer_t srcImg_, dstImg_;
+    int srcW_ = 0, srcH_ = 0, dstW_ = 0, dstH_ = 0;
+    float scaleFactor_ = 1.0f;
+
+    RgaBuffer srcBuf_;
+    RgaBuffer dstBuf_;
+    rga_buffer_t srcImg_{}, dstImg_{};
 };
 #else
 class RgaScaleConverter : public ScaleConverter {

@@ -42,6 +42,7 @@ else()
         src/alsa_capture.cpp
         src/rockchip_encoder.cpp
         src/dma_alloc.cpp
+        src/rga_buffer.cpp
     )
     target_link_libraries(webcam_capture alsa-lib rockchip-mpp rockchip-librga ${CMAKE_THREAD_LIBS_INIT})
 endif()
