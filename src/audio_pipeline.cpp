@@ -94,7 +94,7 @@ void AudioPipeline::audioCaptureLoop() {
     std::cout << "Audio capture thread started" << std::endl;
 
     std::chrono::steady_clock::time_point lastFrameTime_ = std::chrono::steady_clock::now();
-    int streamTimeoutMs_ = 2000; // 2 seconds without frames indicates stream loss
+    int streamTimeoutMs_ = 3000; // 3 seconds without frames indicates stream loss
     int consecutiveEmptyCount_ = 0;
 
     while (running_) {
@@ -115,9 +115,11 @@ void AudioPipeline::audioCaptureLoop() {
 
             if (elapsed > streamTimeoutMs_) {
                 std::cerr << "Audio stream timeout: no frames for " << elapsed << "ms" << std::endl;
+                break;
             }
             if (!capture_->checkDeviceStatus()) {
                 std::cerr << "Audio capture device lost!" << std::endl;
+                break;
             }
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
         }
