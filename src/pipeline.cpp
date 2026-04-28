@@ -324,21 +324,34 @@ void VideoPipeline::releaseResources() {
 void VideoPipeline::captureLoop() {
     std::cout << "Capture thread started" << std::endl;
 
+    std::chrono::steady_clock::time_point lastFrameTime_ = std::chrono::steady_clock::now();
+    int streamTimeoutMs_ = 3000; // 3 seconds without frames indicates stream loss
+    int consecutiveEmptyCount_ = 0;
+
     while (running_) {
         WebcamFrame frame = webcam_->read();
 
-        if (frame.empty()) {
-            // A short sleep keeps CPU usage low while waiting for frames
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (!frame.empty()) {
+            consecutiveEmptyCount_ = 0;
+            lastFrameTime_ = std::chrono::steady_clock::now();
+            captureQueue_.tryPush(std::move(frame));
+            fpsCounters_[StageIdx::Capture]++;
+        } else {
+            // No frame - perform timeout and device exception detection
+            consecutiveEmptyCount_++;
+            auto now = std::chrono::steady_clock::now();
+            auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - lastFrameTime_).count();
+
+            if (elapsed > streamTimeoutMs_) {
+                std::cerr << "Stream timeout: no frames for " << elapsed << "ms" << std::endl;
+                deviceLost_.store(true);
+            }
             if (!webcam_->checkDeviceStatus()) {
                 std::cerr << "Video capture device lost!" << std::endl;
                 deviceLost_.store(true);
             }
-            continue;
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
-
-        captureQueue_.tryPush(std::move(frame));
-        fpsCounters_[StageIdx::Capture]++;
     }
 
     std::cout << "Capture thread stopped" << std::endl;
@@ -347,7 +360,7 @@ void VideoPipeline::captureLoop() {
 void VideoPipeline::convertLoop() {
     std::cout << "Convert thread started" << std::endl;
 
-    size_t outSize = config_.width * config_.height * 3 / 2;
+    size_t outSize = config_.width * config_.height * 3 / 2;  // YUV420P
     std::vector<uint8_t> outData(outSize);
     bool success = false;
 
