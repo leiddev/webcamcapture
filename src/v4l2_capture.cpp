@@ -229,6 +229,7 @@ bool V4L2Capture::startStreaming() {
     enum v4l2_buf_type type = useMplane ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE : V4L2_BUF_TYPE_VIDEO_CAPTURE;
     if (xioctl(VIDIOC_STREAMON, &type) < 0) {
         std::cerr << "VIDIOC_STREAMON failed" << std::endl;
+        isDeviceError = true;
         return false;
     }
 
