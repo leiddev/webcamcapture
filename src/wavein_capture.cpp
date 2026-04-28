@@ -68,6 +68,7 @@ bool WaveInCapture::open(int deviceIndex) {
 
     frameQueue_ = std::make_unique<FrameQueue<AudioFrame>>(NUM_BUFFERS * 2);
     running_ = true;
+    deviceIndex_ = deviceIndex;
 
     UINT devId = (deviceIndex >= 0) ? static_cast<UINT>(deviceIndex) : WAVE_MAPPER;
 
@@ -76,7 +77,16 @@ bool WaveInCapture::open(int deviceIndex) {
                                  reinterpret_cast<DWORD_PTR>(this),
                                  CALLBACK_FUNCTION);
     if (result != MMSYSERR_NOERROR) {
-        std::cerr << "WaveInCapture: waveInOpen failed, err=" << result << std::endl;
+        std::string msg;
+        switch (result) {
+            case MMSYSERR_ALLOCATED: msg = "device already allocated"; break;
+            case MMSYSERR_BADDEVICEID: msg = "device ID out of range"; break;
+            case MMSYSERR_NODRIVER: msg = "no device driver present"; break;
+            case MMSYSERR_NOMEM: msg = "memory allocation error"; break;
+            case WAVERR_BADFORMAT: msg = "unsupported wave format"; break;
+            default: msg = "unknow err";  break;
+        }
+        std::cerr << "WaveInCapture: waveInOpen failed, err=" << std::to_string(result) << ", msg: " << msg << std::endl;
         close();
         return false;
     }
@@ -170,5 +180,10 @@ bool WaveInCapture::getDeviceInfo(int index, std::string& name, std::string& pat
     }
     name = caps.szPname;
     path = std::to_string(devId);
+    return true;
+}
+
+bool WaveInCapture::checkDeviceStatus() {
+    if (!hwi_) return false;
     return true;
 }

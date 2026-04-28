@@ -37,6 +37,11 @@ bool AudioCapture::setChannels(int channels) {
     return impl_->setChannels(channels);
 }
 
+bool AudioCapture::checkDeviceStatus() {
+    if (!impl_) return false;
+    return impl_->checkDeviceStatus();
+}
+
 int AudioCapture::getDeviceCount() {
     return AudioCaptureFactory::getDeviceCount();
 }

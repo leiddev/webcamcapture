@@ -343,7 +343,7 @@ void VideoPipeline::captureLoop() {
             auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(now - lastFrameTime_).count();
 
             if (elapsed > streamTimeoutMs_) {
-                std::cerr << "Stream timeout: no frames for " << elapsed << "ms" << std::endl;
+                std::cerr << "Video stream timeout: no frames for " << elapsed << "ms" << std::endl;
                 deviceLost_.store(true);
             }
             if (!webcam_->checkDeviceStatus()) {

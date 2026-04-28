@@ -24,6 +24,7 @@ public:
 
     virtual bool setSampleRate(int sampleRate) { (void)sampleRate; return false; }
     virtual bool setChannels(int channels) { (void)channels; return false; }
+    virtual bool checkDeviceStatus() { return true; }
 
     static int getDeviceCount();
     static bool getDeviceInfo(int index, std::string& name, std::string& path);
@@ -48,6 +49,8 @@ public:
 
     bool setSampleRate(int sampleRate);
     bool setChannels(int channels);
+
+    bool checkDeviceStatus();
 
     static int getDeviceCount();
     static bool getDeviceInfo(int index, std::string& name, std::string& path);

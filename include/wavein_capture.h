@@ -29,6 +29,8 @@ public:
     static int getDeviceCount();
     static bool getDeviceInfo(int index, std::string& name, std::string& path);
 
+    bool checkDeviceStatus() override;
+
 private:
     static constexpr int NUM_BUFFERS = 8;
 
