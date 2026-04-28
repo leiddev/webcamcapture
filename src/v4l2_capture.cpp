@@ -96,7 +96,7 @@ int V4L2Capture::xioctl(int req, void* arg) const {
 // Constructor: Initialize capture device and open device
 V4L2Capture::V4L2Capture(const WebcamConfig& config)
     : WebcamCaptureImpl(config), fd(-1), n_buffers(0), current_buffer_index(-1),
-      isStreaming(false), useMplane(false) {
+      isStreaming(false), useMplane(false), isDeviceError(false) {
     memset(buffers, 0, sizeof(buffers));
     open();
 }
@@ -150,6 +150,7 @@ bool V4L2Capture::initDevice() {
     }
 
     devicePath = devPath;
+    isDeviceError = false;
 
     struct v4l2_capability cap;
     if (xioctl(VIDIOC_QUERYCAP, &cap) < 0) {
@@ -361,6 +362,13 @@ bool V4L2Capture::grab() {
         return false;
     }
 
+    if (poll_fds[0].revents & (POLLERR | POLLHUP)) {
+        std::cerr << "V4L2: Device lost (poll error/hup)" << std::endl;
+        isStreaming = false;
+        isDeviceError = true;
+        return false;
+    }
+
     struct v4l2_buffer buf;
     memset(&buf, 0, sizeof(buf));
     buf.type = useMplane ? V4L2_BUF_TYPE_VIDEO_CAPTURE_MPLANE : V4L2_BUF_TYPE_VIDEO_CAPTURE;
@@ -373,6 +381,13 @@ bool V4L2Capture::grab() {
     }
 
     if (xioctl(VIDIOC_DQBUF, &buf) < 0) {
+        if (errno == EIO) {
+            std::cerr << "V4L2: I/O error (device disconnected)" << std::endl;
+            isStreaming = false;
+            isDeviceError = true;
+            if (useMplane) delete[] buf.m.planes;
+            return false;
+        }
         if (errno != EAGAIN) {
             std::cerr << "VIDIOC_DQBUF failed" << std::endl;
         }
@@ -618,6 +633,10 @@ std::vector<PixelFormat> V4L2Capture::getSupportedFormats(int deviceIndex) {
 
     close(fd);
     return formats;
+}
+
+bool V4L2Capture::checkDeviceStatus() {
+    return !isDeviceError;
 }
 
 #endif // PLATFORM_LINUX

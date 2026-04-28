@@ -25,6 +25,7 @@
 // Global state for frame delivery
 static std::mutex g_frameMutex;
 static std::atomic<bool> g_captureRunning{false};
+static std::atomic<bool> g_deviceError{false};
 static HWND g_capWnd = nullptr;
 static FrameQueue<WebcamFrame>* g_frameQueue = nullptr;
 static std::chrono::steady_clock::time_point g_startTimestamp;
@@ -76,6 +77,7 @@ static bool isJpegData(uint8_t* data, long size) {
 LRESULT CALLBACK ErrorCallbackProc(HWND hWnd, int nErrID, LPSTR lpErrorText) {
     if (!g_capWnd) return FALSE;
     std::cerr << "VFW: Error " << nErrID << ": " << lpErrorText << std::endl;
+    g_deviceError.store(true);
     return (LRESULT)TRUE;
 }
 
@@ -83,6 +85,16 @@ LRESULT CALLBACK ErrorCallbackProc(HWND hWnd, int nErrID, LPSTR lpErrorText) {
 LRESULT CALLBACK StatusCallbackProc(HWND hWnd, int nID, LPSTR lpStatusText) {
     if (!g_capWnd) return FALSE;
     std::cout << "VFW: Status " << nID << ": " << lpStatusText << std::endl;
+    switch (nID) {
+        case IDS_CAP_END:
+        case IDS_CAP_STAT_CAP_FINI:
+            if (g_captureRunning) {
+                g_deviceError.store(true);
+            }
+            break;
+        default:
+            break;
+    }
     return (LRESULT)TRUE;
 }
 
@@ -130,6 +142,7 @@ VFWCapture::~VFWCapture() {
 void VFWCapture::cleanup() {
     g_captureRunning = false;
     g_frameQueue = nullptr;
+    g_deviceError.store(false);
     
     if (hwnd) {
         capSetCallbackOnVideoStream(hwnd, nullptr);
@@ -283,6 +296,21 @@ bool VFWCapture::retrieve(WebcamFrame& frame) {
         return true;
     }
     return false;
+}
+
+// checkDeviceStatus: Check for device disconnection or errors
+// Checks the error callback flag.
+// Returns false if device is lost or capture stopped unexpectedly.
+bool VFWCapture::checkDeviceStatus() {
+    if (!isConnected || !hwnd)
+        return false;
+
+    if (g_deviceError.load()) {
+        std::cerr << "VFW: Device error detected" << std::endl;
+        return false;
+    }
+
+    return true;
 }
 
 // setFormat: Set pixel format via BITMAPINFOHEADER and VFW fourcc

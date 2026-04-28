@@ -31,6 +31,8 @@ public:
   bool setFormat(PixelFormat format);
   PixelFormat getFormat() const { return pixelFormat; }
 
+  bool checkDeviceStatus();
+
   void printInfo() const override;
 
   static int getDeviceCount();
@@ -56,6 +58,7 @@ private:
   struct v4l2_buffer v4l2Buf;
   struct v4l2_format v4l2Format;
   bool isStreaming;
+  bool isDeviceError;
   std::string devicePath;
   bool useMplane;
 
