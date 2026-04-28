@@ -24,12 +24,15 @@ public:
     static int getDeviceCount();
     static bool getDeviceInfo(int index, std::string& name, std::string& path);
 
+    bool checkDeviceStatus() override;
+
 private:
     snd_pcm_t* pcm_;
     int sampleRate_;
     int channels_;
     int frameSize_;  // samples per channel per read
     std::chrono::steady_clock::time_point startTimestamp_;
+    bool isDeviceError_;
 };
 
 #endif  // ALSA_CAPTURE_H

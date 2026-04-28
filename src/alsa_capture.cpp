@@ -5,7 +5,7 @@
 #include <alsa/asoundlib.h>
 
 ALSACapture::ALSACapture(int deviceIndex)
-    : AudioCaptureImpl(deviceIndex), pcm_(nullptr), sampleRate_(16000), channels_(1), frameSize_(1024) {}
+    : AudioCaptureImpl(deviceIndex), pcm_(nullptr), sampleRate_(16000), channels_(1), frameSize_(1024), isDeviceError_(false) {}
 
 ALSACapture::~ALSACapture() { close(); }
 
@@ -101,6 +101,7 @@ bool ALSACapture::open(int deviceIndex) {
     }
 
     pcm_ = pcm_handle;
+    isDeviceError_ = false;
 
     // Record the start time
     startTimestamp_ = std::chrono::steady_clock::now();
@@ -129,6 +130,7 @@ bool ALSACapture::read(AudioFrame& frame) {
         err = snd_pcm_recover(pcm_, err, 0);
         if (err < 0) {
             std::cerr << "ALSACapture: error recovering from overrun: " << snd_strerror(err) << std::endl;
+            isDeviceError_ = true;
         }
         delete[] buffer;
         return false;
@@ -136,6 +138,7 @@ bool ALSACapture::read(AudioFrame& frame) {
         err = snd_pcm_recover(pcm_, err, 0);
         if (err < 0) {
             std::cerr << "ALSACapture: error recovering from read error: " << snd_strerror(err) << std::endl;
+            isDeviceError_ = true;
         }
         delete[] buffer;
         return false;
@@ -203,4 +206,9 @@ bool ALSACapture::getDeviceInfo(int index, std::string& name, std::string& path)
     name = "Default ALSA Capture Device";
     path = "default";
     return true;
+}
+
+bool ALSACapture::checkDeviceStatus() {
+    if (!pcm_) return false;
+    return !isDeviceError_;
 }
