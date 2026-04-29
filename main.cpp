@@ -208,14 +208,19 @@ bool runJpegMode(const WebcamConfig& config) {
 bool runRtspMode(const VideoPipeline::Config& config) {
     std::cout << "=== Webcam Capture Program (RTSP Mode) ===" << std::endl;
 
+    if (config.backend == CaptureBackend::TEST_PATTERN) {
+        std::cout << "Video capturer: Test Pattern" << std::endl;
+    } else {
 #ifdef _WIN32
-    if (config.backend == CaptureBackend::DIRECTSHOW)
-      std::cout << "Platform: Windows (DirectShow)" << std::endl;
-    else
-      std::cout << "Platform: Windows (VFW)" << std::endl;
+        if (config.backend == CaptureBackend::DIRECTSHOW) {
+          std::cout << "Platform: Windows (DirectShow)" << std::endl;
+        } else {
+          std::cout << "Platform: Windows (VFW)" << std::endl;
+        }
 #else
-    std::cout << "Platform: Linux (V4L2)" << std::endl;
+        std::cout << "Platform: Linux (V4L2)" << std::endl;
 #endif
+    }
 
     std::cout << "Resolution: " << config.width << "x" << config.height << std::endl;
     std::cout << "FPS: " << config.fps << std::endl;
