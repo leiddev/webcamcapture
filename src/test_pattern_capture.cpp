@@ -12,7 +12,17 @@
 #include <cstdio>
 #include <algorithm>
 
-// Constructor: initialise from the given configuration and immediately open the device.
+static constexpr std::array<std::array<uint8_t, 3>, 8> kColors = { {
+    {255, 255, 255},  // White
+    {255, 255,   0},  // Yellow
+    {  0, 255, 255},  // Cyan
+    {  0, 255,   0},  // Green
+    {255,   0, 255},  // Magenta
+    {255,   0,   0},  // Red
+    {  0,   0, 255},  // Blue
+    {  0,   0,   0}   // Black
+} };
+
 TestPatternCapture::TestPatternCapture(const WebcamConfig& config)
     : WebcamCaptureImpl(config) {
     open();
