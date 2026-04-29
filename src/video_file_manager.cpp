@@ -308,11 +308,17 @@ int VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
         return 0;
     }
 
-    if (!isOpened_.load(std::memory_order_acquire) || !writer_) {
+    if (!isOpened_.load(std::memory_order_acquire)) {
         return -1;
     }
 
     if (!isRecording_.load(std::memory_order_acquire)) {
+        return -1;
+    }
+
+    std::lock_guard<std::mutex> lock(writeMutex_);
+
+    if (!writer_) {
         return -1;
     }
 
@@ -361,8 +367,6 @@ int VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
         }
     }
 
-    // Write frame with size tracking under mutex protection
-    std::lock_guard<std::mutex> lock(writeMutex_);
     if (writer_ && writer_->isRecording()) {
         int ret = writer_->writeVideoFrame(frame);
         if (ret > 0) {
@@ -386,10 +390,16 @@ void VideoFileManager::setRecording(bool recording) {
 }
 
 int VideoFileManager::writeAudioFrame(const EncodedFrame& frame) {
-    if (!isOpened_.load(std::memory_order_acquire) || !writer_) {
+    if (!isOpened_.load(std::memory_order_acquire)) {
         return -1;
     }
     if (!isRecording_.load(std::memory_order_acquire)) {
+        return -1;
+    }
+
+    std::lock_guard<std::mutex> lock(writeMutex_);
+
+    if (!writer_) {
         return -1;
     }
 
@@ -421,8 +431,6 @@ int VideoFileManager::writeAudioFrame(const EncodedFrame& frame) {
             }
         }
     }
-
-    std::lock_guard<std::mutex> lock(writeMutex_);
 
     if (writer_->isRecording()) {
         int ret = writer_->writeAudioFrame(frame);
