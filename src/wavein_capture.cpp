@@ -220,6 +220,20 @@ void WaveInCapture::close() {
 
     if (hwi_) {
         waveInStop(hwi_);
+    }
+
+#if USE_THREAD_CALLBACK
+    if (thread_) {
+        // Post WM_QUIT to the thread message queue so GetMessage returns 0.
+        PostThreadMessage(threadId_, WM_QUIT, 0, 0);
+        WaitForSingleObject(thread_, INFINITE);
+        CloseHandle(thread_);
+        thread_ = nullptr;
+        threadId_ = 0;
+    }
+#endif
+
+    if (hwi_) {
         waveInReset(hwi_);
         for (int i = 0; i < NUM_BUFFERS && i < static_cast<int>(headers_.size()); ++i) {
             waveInUnprepareHeader(hwi_, &headers_[i], sizeof(WAVEHDR));
@@ -233,17 +247,6 @@ void WaveInCapture::close() {
     buffers_.clear();
     headers_.clear();
     frameQueue_.reset();
-
-#if USE_THREAD_CALLBACK
-    if (thread_) {
-        // Post WM_QUIT to the thread message queue so GetMessage returns 0.
-        PostThreadMessage(threadId_, WM_QUIT, 0, 0);
-        WaitForSingleObject(thread_, INFINITE);
-        CloseHandle(thread_);
-        thread_ = nullptr;
-        threadId_ = 0;
-    }
-#endif
 }
 
 bool WaveInCapture::read(AudioFrame& frame) {
