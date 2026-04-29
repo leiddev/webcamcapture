@@ -67,6 +67,7 @@ private:
     bool shouldDeleteOldFiles() const;
     bool deleteOldestFile();
     bool checkDiskSpace() const;
+    bool ensureDiskSpace();
     int64_t getAvailableSpaceMB() const;
     int64_t getDirectorySize() const;
     std::string generateFilename() const;

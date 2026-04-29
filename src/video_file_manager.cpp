@@ -204,6 +204,11 @@ bool VideoFileManager::init(const std::string& filename, int width, int height, 
         }
     }
 
+    if (!ensureDiskSpace()) {
+        std::cerr << "VideoFileManager: Disk space critical" << std::endl;
+        return false;
+    }
+
     // Create first file
     if (!createNewFile()) {
         return false;
@@ -258,21 +263,6 @@ bool VideoFileManager::createNewFile() {
     // Close current file
     closeCurrentFile();
 
-    // Check disk space
-    if (!checkDiskSpace()) {
-        std::cerr << "VideoFileManager: Insufficient disk space" << std::endl;
-        return false;
-    }
-
-    // Loop overwrite mode: check if old files need to be deleted
-    if (config_.loop.enabled) {
-        while (shouldDeleteOldFiles()) {
-            if (!deleteOldestFile()) {
-                return false;
-            }
-        }
-    }
-
     // Generate new filename
     std::string filename = generateFilename();
     currentFilename_ = filename;
@@ -322,20 +312,9 @@ int VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
         return -1;
     }
 
-    // Check disk space
-    if (!checkDiskSpace()) {
-        // Space insufficient, try deleting old files
-        if (config_.loop.enabled) {
-            while (shouldDeleteOldFiles() && !checkDiskSpace()) {
-                if (!deleteOldestFile()) {
-                    return -1;
-                }
-            }
-        }
-        if (!checkDiskSpace()) {
-            std::cerr << "VideoFileManager: Disk space critical, dropping frame" << std::endl;
-            return -1;
-        }
+    if (!ensureDiskSpace()) {
+        std::cerr << "VideoFileManager: Disk space critical, dropping frame" << std::endl;
+        return -1;
     }
 
     // Check if split is needed
@@ -404,20 +383,9 @@ int VideoFileManager::writeAudioFrame(const EncodedFrame& frame) {
     }
 
     if (config_.format == WriterFormat::AAC) {
-        // Check disk space
-        if (!checkDiskSpace()) {
-            // Space insufficient, try deleting old files
-            if (config_.loop.enabled) {
-                while (shouldDeleteOldFiles() && !checkDiskSpace()) {
-                    if (!deleteOldestFile()) {
-                        return -1;
-                    }
-                }
-            }
-            if (!checkDiskSpace()) {
-                std::cerr << "VideoFileManager: Disk space critical, dropping frame" << std::endl;
-                return -1;
-            }
+        if (!ensureDiskSpace()) {
+            std::cerr << "VideoFileManager: Disk space critical, dropping frame" << std::endl;
+            return -1;
         }
 
         // Check if split is needed
@@ -536,6 +504,27 @@ int64_t VideoFileManager::getAvailableSpaceMB() const {
     }
     return -1;
 #endif
+}
+
+bool VideoFileManager::ensureDiskSpace() {
+    if (checkDiskSpace()) {
+        return true;
+    }
+
+    // Space insufficient, try deleting old files
+    if (config_.loop.enabled) {
+        while (shouldDeleteOldFiles() && !checkDiskSpace()) {
+            if (!deleteOldestFile()) {
+                return false;
+            }
+        }
+    }
+
+    if (checkDiskSpace()) {
+        return true;
+    }
+
+    return false;
 }
 
 int64_t VideoFileManager::getDirectorySize() const {
