@@ -142,14 +142,21 @@ void printUsage(const char* programName) {
 bool runJpegMode(const WebcamConfig& config) {
     std::cout << "=== Webcam Capture Program (JPEG Mode) ===" << std::endl;
 
+    if (config.backend == CaptureBackend::TEST_PATTERN) {
+        std::cout << "Video capturer: Test Pattern" << std::endl;
+    }
+    else {
 #ifdef _WIN32
-    if (config.backend == CaptureBackend::DIRECTSHOW)
-        std::cout << "Platform: Windows (DirectShow)" << std::endl;
-    else
-        std::cout << "Platform: Windows (VFW)" << std::endl;
+        if (config.backend == CaptureBackend::DIRECTSHOW) {
+            std::cout << "Platform: Windows (DirectShow)" << std::endl;
+        }
+        else {
+            std::cout << "Platform: Windows (VFW)" << std::endl;
+        }
 #else
-    std::cout << "Platform: Linux (V4L2)" << std::endl;
+        std::cout << "Platform: Linux (V4L2)" << std::endl;
 #endif
+    }
 
     std::cout << "Available devices: " << WebcamCapture::getDeviceCount(config.backend) << std::endl;
 
