@@ -204,7 +204,10 @@ void AudioPipeline::audioRecordLoop_() {
             continue;
         }
         if (writer_ && writer_->isRecording()) {
-            writer_->writeAudioFrame(frame);
+            if (writer_->writeAudioFrame(frame) < 0) {
+                std::cerr << "Warning: Failed to write audio frame" << std::endl;
+                break;
+            }
         }
     }
 

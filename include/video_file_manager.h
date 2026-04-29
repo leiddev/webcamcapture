@@ -49,8 +49,8 @@ public:
               int audioSampleRate, int audioChannels, const std::vector<uint8_t>& audioAsc);
     void close();
 
-    void writeVideoFrame(const EncodedFrame& frame);
-    void writeAudioFrame(const EncodedFrame& frame);
+    int writeVideoFrame(const EncodedFrame& frame);
+    int writeAudioFrame(const EncodedFrame& frame);
 
     bool isRecording() const { return isRecording_.load(std::memory_order_acquire); }
     bool isOpened() const;
@@ -65,7 +65,7 @@ private:
     bool shouldSplitByTime() const;
     bool shouldSplitBySize() const;
     bool shouldDeleteOldFiles() const;
-    void deleteOldestFile();
+    bool deleteOldestFile();
     bool checkDiskSpace() const;
     int64_t getAvailableSpaceMB() const;
     int64_t getDirectorySize() const;
@@ -114,8 +114,8 @@ public:
               const std::vector<uint8_t>& sps, const std::vector<uint8_t>& pps,
               int audioSampleRate, int audioChannels, const std::vector<uint8_t>& audioAsc) override;
     void close() override;
-    void writeVideoFrame(const EncodedFrame& frame) override;
-    void writeAudioFrame(const EncodedFrame& frame) override;
+    int writeVideoFrame(const EncodedFrame& frame) override;
+    int writeAudioFrame(const EncodedFrame& frame) override;
     void setRecording(bool recording) override;
     bool isRecording() const override;
     bool isOpened() const override;

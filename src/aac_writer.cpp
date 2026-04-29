@@ -90,7 +90,8 @@ void AacWriter::close() {
     std::cout << "AacWriter: Closed" << std::endl;
 }
 
-void AacWriter::writeVideoFrame(const EncodedFrame& /*frame*/) {
+int AacWriter::writeVideoFrame(const EncodedFrame& /*frame*/) {
+    return 0;
 }
 
 int AacWriter::parseSampleRateIdx(const std::vector<uint8_t>& asc) const {
@@ -140,26 +141,26 @@ void AacWriter::writeAdtsHeader(uint8_t header[7], uint16_t aacFrameSize,
     header[6] = 0xFC;
 }
 
-void AacWriter::writeAudioFrame(const EncodedFrame& frame) {
-    if (!initialized_ || !recording_ || !isOpened()) return;
-    if (frame.data == nullptr || frame.size == 0) return;
+int AacWriter::writeAudioFrame(const EncodedFrame& frame) {
+    if (!initialized_ || !recording_ || !isOpened()) return -1;
+    if (frame.data == nullptr || frame.size == 0) return 0;
 
-    if (frame.size < 7) return;
+    if (frame.size < 7) return 0;
 
     uint8_t* data = frame.data;
     size_t size = frame.size;
 
     if (!(data[0] == 0xFF && (data[1] & 0xF0) == 0xF0)) {
         std::cerr << "AacWriter: Invalid ADTS header" << std::endl;
-        return;
+        return 0;
     }
 
     uint32_t adtsFrameLength = ((static_cast<uint32_t>(data[3]) & 0x03) << 11) |
-                                (static_cast<uint32_t>(data[4]) << 3) |
-                                ((static_cast<uint32_t>(data[5]) >> 5) & 0x07);
+                               (static_cast<uint32_t>(data[4]) << 3) |
+                               ((static_cast<uint32_t>(data[5]) >> 5) & 0x07);
 
     uint32_t aacPayloadSize = adtsFrameLength >= 7 ? adtsFrameLength - 7 : 0;
-    if (aacPayloadSize == 0 || adtsFrameLength > size) return;
+    if (aacPayloadSize == 0 || adtsFrameLength > size) return 0;
 
     uint16_t aacPayloadSize16 = static_cast<uint16_t>(aacPayloadSize);
 
@@ -172,8 +173,12 @@ void AacWriter::writeAudioFrame(const EncodedFrame& frame) {
                     audioSampleRateIdx_,
                     audioChannels_);
 
-    storage_->write(adtsHeader, 7);
-    storage_->write(data + 7, static_cast<int64_t>(aacPayloadSize));
+    int ret;
+    ret = (int)storage_->write(adtsHeader, 7);
+    if (ret > 0) {
+        ret = (int)storage_->write(data + 7, static_cast<int64_t>(aacPayloadSize));
+    }
+    return ret;
 }
 
 void AacWriter::setRecording(bool recording) {

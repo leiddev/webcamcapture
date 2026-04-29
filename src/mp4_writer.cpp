@@ -139,13 +139,13 @@ void Mp4Writer::close() {
     std::cout << "Mp4Writer: Closed" << std::endl;
 }
 
-void Mp4Writer::writeVideoFrame(const EncodedFrame& frame) {
+int Mp4Writer::writeVideoFrame(const EncodedFrame& frame) {
     if (!initialized_ || !recording_ || mp4File_ == nullptr) {
-        return;
+        return -1;
     }
 
     if (frame.data == nullptr || frame.size < 4) {
-        return;
+        return 0;
     }
 
     // H.264 NAL units typically start with start code 0x00 0x00 0x00 0x01 or 0x00 0x00 0x01
@@ -178,12 +178,12 @@ void Mp4Writer::writeVideoFrame(const EncodedFrame& frame) {
         offset = 0; // mp4v2 need this 3 bytes
     } else {
         std::cerr << "Mp4Writer: Length field or start code not found! pts: " << frame.pts << std::endl;
-        return;
+        return 0;
     }
 
     size_t nalSize = size - offset;
     if (nalSize == 0) {
-        return;
+        return 0;
     }
 
     MP4Duration duration;
@@ -210,15 +210,16 @@ void Mp4Writer::writeVideoFrame(const EncodedFrame& frame) {
     if (!result) {
         std::cerr << "Mp4Writer: Failed to write sample" << std::endl;
     }
+    return result ? static_cast<int>(nalSize) : -1;
 }
 
 void Mp4Writer::setRecording(bool recording) {
     recording_ = recording;
 }
 
-void Mp4Writer::writeAudioFrame(const EncodedFrame& frame) {
-    if (!initialized_ || !recording_ || !mp4File_ || !audioInitialized_) return;
-    if (frame.data == nullptr || frame.size == 0) return;
+int Mp4Writer::writeAudioFrame(const EncodedFrame& frame) {
+    if (!initialized_ || !recording_ || !mp4File_ || !audioInitialized_) return -1;
+    if (frame.data == nullptr || frame.size == 0) return 0;
 
     // Skip ADTS header if present (7 bytes: syncword + header)
     uint8_t* data = frame.data;
@@ -232,7 +233,7 @@ void Mp4Writer::writeAudioFrame(const EncodedFrame& frame) {
         size -= 7;
     }
 
-    if (size == 0) return;
+    if (size == 0) return 0;
 
     // Calculate PTS: frame.pts is in milliseconds
     MP4Duration pts = static_cast<MP4Duration>(frame.pts);
@@ -251,6 +252,7 @@ void Mp4Writer::writeAudioFrame(const EncodedFrame& frame) {
     if (!result) {
         std::cerr << "Mp4Writer: Failed to write audio sample" << std::endl;
     }
+    return result ? static_cast<int>(size) : -1;
 }
 
 

@@ -27,8 +27,8 @@ public:
               const std::vector<uint8_t>& audioAsc) override;
     void close() override;
 
-    void writeVideoFrame(const EncodedFrame& frame) override;
-    void writeAudioFrame(const EncodedFrame& frame) override;
+    int writeVideoFrame(const EncodedFrame& frame) override;
+    int writeAudioFrame(const EncodedFrame& frame) override;
 
     void setRecording(bool recording) override;
     bool isRecording() const override { return recording_; }

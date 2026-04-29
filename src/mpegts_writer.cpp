@@ -85,8 +85,17 @@ bool MpegTsWriter::init(const std::string& filename, int width, int height, int 
         audioInitialized_ = true;
     }
 
-    writePat();
-    writePmt();
+    if (writePat() < 0) {
+        std::cerr << "MpegTsWriter: Failed to write PAT: " << filename << std::endl;
+        storage_.reset();
+        return false;
+    }
+
+    if (writePmt() < 0) {
+        std::cerr << "MpegTsWriter: Failed to write PMT: " << filename << std::endl;
+        storage_.reset();
+        return false;
+    }
 
     recording_ = true;
     initialized_ = true;
@@ -117,13 +126,13 @@ void MpegTsWriter::close() {
     std::cout << "MpegTsWriter: Closed" << std::endl;
 }
 
-void MpegTsWriter::writeVideoFrame(const EncodedFrame& frame) {
+int MpegTsWriter::writeVideoFrame(const EncodedFrame& frame) {
     if (!initialized_ || !recording_ || !isOpened()) {
-        return;
+        return -1;
     }
-    
+
     if (frame.data == nullptr || frame.size < 4) {
-        return;
+        return 0;
     }
 
     uint8_t* data = frame.data;
@@ -145,12 +154,12 @@ void MpegTsWriter::writeVideoFrame(const EncodedFrame& frame) {
         data[3] = 0x01;
     } else {
         std::cerr << "MpegTsWriter: Length field or start code not found! pts: " << frame.pts << std::endl;
-        return;
+        return 0;
     }
 
     size_t nalSize = size - offset;
     if (nalSize == 0) {
-        return;
+        return 0;
     }
 
     std::lock_guard<std::mutex> lock(mutex_);
@@ -168,16 +177,17 @@ void MpegTsWriter::writeVideoFrame(const EncodedFrame& frame) {
         ++framesSincePatPmt_;
     }
 
-    writePesPacket(data + offset, nalSize, frame.pts, frame.dts, frame.keyframe);
+    int ret = writePesPacket(data + offset, nalSize, frame.pts, frame.dts, frame.keyframe);
+    return ret;
 }
 
 void MpegTsWriter::setRecording(bool recording) {
     recording_ = recording;
 }
 
-void MpegTsWriter::writeAudioFrame(const EncodedFrame& frame) {
-    if (!initialized_ || !recording_ || !isOpened() || !audioInitialized_) return;
-    if (frame.data == nullptr || frame.size == 0) return;
+int MpegTsWriter::writeAudioFrame(const EncodedFrame& frame) {
+    if (!initialized_ || !recording_ || !isOpened() || !audioInitialized_) return -1;
+    if (frame.data == nullptr || frame.size == 0) return 0;
 
     // Check ADTS header
     // The ADTS frame_length (bits 31-21 of bytes[3-4], big-endian) = 7 + payload_size.
@@ -195,23 +205,22 @@ void MpegTsWriter::writeAudioFrame(const EncodedFrame& frame) {
         uint32_t aacPayloadSize = std::min(static_cast<uint32_t>(size), adtsFrameLength);
         if (aacPayloadSize > 7) {
             if (aacPayloadSize != size) {
-                // Malformed ADTS; skip the whole thing.
-                return;
+                return 0;
             }
         } else {
-            // Malformed ADTS; skip the whole thing.
-            return;
+            return 0;
         }
     }
 
-    if (size == 0) return;
+    if (size == 0) return 0;
 
     std::lock_guard<std::mutex> lock(mutex_);
 
-    writeAudioPesPacket(data + offset, size, frame.pts);
+    int ret = writeAudioPesPacket(data + offset, size, frame.pts);
+    return ret;
 }
 
-void MpegTsWriter::writeAudioPesPacket(const uint8_t* data, size_t size, int64_t pts) {
+int MpegTsWriter::writeAudioPesPacket(const uint8_t* data, size_t size, int64_t pts) {
     // PTS in 90kHz units
     int64_t pts90k = (pts * 90LL) & 0x1FFFFFFFFLL;
 
@@ -243,6 +252,8 @@ void MpegTsWriter::writeAudioPesPacket(const uint8_t* data, size_t size, int64_t
     // The LAST TS packet gets AFC=0x30 + stuffing to fill exactly 188 bytes.
     size_t pesOffset = 0;
     size_t offset = 0;
+    size_t writeTotal = 0;
+
     while (pesOffset < 14 || offset < size) {
         bool first = (pesOffset == 0 && offset == 0);
         size_t pesHeaderLeft = 14 - pesOffset;
@@ -316,11 +327,19 @@ void MpegTsWriter::writeAudioPesPacket(const uint8_t* data, size_t size, int64_t
             written += dataCopy;
         }
 
-        mediaWrite(packet, TS_PACKET_SIZE);
+        int ret = mediaWrite(packet, TS_PACKET_SIZE);
+        if (ret > 0) {
+            writeTotal += ret;
+        }
+        else {
+            return ret;
+        }
     }
+
+    return static_cast<int>(writeTotal);
 }
 
-void MpegTsWriter::writePat() {
+int MpegTsWriter::writePat() {
     // PSI section structure:
     //   table_id(8) = 0x00
     //   section_syntax_indicator(1) = 1
@@ -356,10 +375,11 @@ void MpegTsWriter::writePat() {
     section[11] = PMT_PID & 0xFF;                    // program_map_PID_lo
     // bytes[12..15] = CRC (filled below)
 
-    writeSection(section, 12, PAT_PID, true);
+    int ret = writeSection(section, 12, PAT_PID, true);
+    return ret;
 }
 
-void MpegTsWriter::writePmt() {
+int MpegTsWriter::writePmt() {
     // PSI section structure:
     //   table_id(8) = 0x02
     //   section_syntax_indicator(1) = 1
@@ -408,6 +428,8 @@ void MpegTsWriter::writePmt() {
     // bytes[17..20] = CRC (filled below)
 
     size_t sectionSize = 17;
+    int ret = 0;
+
     if (audioInitialized_) {
         size_t ascSize = audioAsc_.empty() ? 0 : audioAsc_.size();
         size_t esInfoSize = ascSize + 2;  // MPEG-4 Audio descriptor: tag(1) + length(1) + ASC
@@ -434,13 +456,15 @@ void MpegTsWriter::writePmt() {
         newSection[1] = 0xB0 | ((sectionLength >> 8) & 0x0F);
         newSection[2] = sectionLength & 0xFF;
 
-        writeSection(newSection, sectionSize, PMT_PID, true);
+        ret = writeSection(newSection, sectionSize, PMT_PID, true);
     } else {
-        writeSection(section, sectionSize, PMT_PID, true);
+        ret = writeSection(section, sectionSize, PMT_PID, true);
     }
+
+    return ret;
 }
 
-void MpegTsWriter::writeSection(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart) {
+int MpegTsWriter::writeSection(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart) {
     // Build the complete PSI section on the wire:
     //   pointer_field(1) + section (size bytes) + CRC_32(4)
     // pointer_field = 0x00 (first section starts immediately)
@@ -452,7 +476,7 @@ void MpegTsWriter::writeSection(const uint8_t* data, size_t size, uint16_t pid, 
     size_t totalSectionBytes = 1 + sectionLengthField + 4;  // includes the CRC already
 
     uint8_t section[512];
-    if (totalSectionBytes + 1 > sizeof(section)) return;
+    if (totalSectionBytes + 1 > sizeof(section)) return -1;
 
     section[0] = 0x00;  // pointer_field = 0 (no stuffing before first section)
     memcpy(section + 1, data, size);  // includes section_length field, body, but no CRC yet
@@ -472,12 +496,18 @@ void MpegTsWriter::writeSection(const uint8_t* data, size_t size, uint16_t pid, 
     size_t offset = 0;
     while (offset < wireSize) {
         size_t copy = std::min(MAX_PAYLOAD_SIZE, wireSize - offset);
-        writeTsPacket(section + offset, copy, pid, payloadStart && (offset == 0));
-        offset += copy;
+        int ret = writeTsPacket(section + offset, copy, pid, payloadStart && (offset == 0));
+        if (ret > 0) {
+            offset += copy;
+        } else {
+            return ret;
+        }
     }
+
+    return static_cast<int>(offset);
 }
 
-void MpegTsWriter::writePesPacket(const uint8_t* nalData, size_t nalSize,
+int MpegTsWriter::writePesPacket(const uint8_t* nalData, size_t nalSize,
                                    int64_t pts, int64_t /*dts*/, bool keyframe) {
     // Build PES packet in a flat buffer, then split into TS packets.
     //
@@ -550,6 +580,8 @@ void MpegTsWriter::writePesPacket(const uint8_t* nalData, size_t nalSize,
     // --- Split across 188-byte TS packets ---
     size_t pesOffset = 0;
     size_t nalOffset = 0;
+    size_t writeTotal = 0;
+
     while (pesOffset < 14 || nalOffset < nalSize) {
         bool first = (pesOffset == 0 && nalOffset == 0);
 
@@ -647,11 +679,19 @@ void MpegTsWriter::writePesPacket(const uint8_t* nalData, size_t nalSize,
             written += nalCopy;
         }
 
-        mediaWrite(packet, TS_PACKET_SIZE);
+        int ret = mediaWrite(packet, TS_PACKET_SIZE);
+        if (ret > 0) {
+            writeTotal += ret;
+        }
+        else {
+            return ret;
+        }
     }
+
+    return static_cast<int>(writeTotal);
 }
 
-void MpegTsWriter::writeTsPacket(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart) {
+int MpegTsWriter::writeTsPacket(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart) {
     uint8_t packet[TS_PACKET_SIZE];
     memset(packet, 0xFF, TS_PACKET_SIZE);
 
@@ -664,7 +704,7 @@ void MpegTsWriter::writeTsPacket(const uint8_t* data, size_t size, uint16_t pid,
     size_t copy = std::min(size, MAX_PAYLOAD_SIZE);
     memcpy(packet + 4, data, copy);
 
-    mediaWrite(packet, TS_PACKET_SIZE);
+    return mediaWrite(packet, TS_PACKET_SIZE);
 }
 
 void MpegTsWriter::crc32(const uint8_t* data, size_t len, uint8_t out[4]) {
@@ -685,6 +725,6 @@ void MpegTsWriter::crc32(const uint8_t* data, size_t len, uint8_t out[4]) {
     out[3] = crc & 0xFF;
 }
 
-void MpegTsWriter::mediaWrite(const uint8_t* data, size_t len) {
-    storage_->write(data, len);
+int MpegTsWriter::mediaWrite(const uint8_t* data, size_t len) {
+    return (int)storage_->write(data, len);
 }

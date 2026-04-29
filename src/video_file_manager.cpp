@@ -134,10 +134,11 @@ void VideoWriterAdapter::close() {
     }
 }
 
-void VideoWriterAdapter::writeVideoFrame(const EncodedFrame& frame) {
+int VideoWriterAdapter::writeVideoFrame(const EncodedFrame& frame) {
     if (manager_) {
-        manager_->writeVideoFrame(frame);
+        return manager_->writeVideoFrame(frame);
     }
+    return -1;
 }
 
 void VideoWriterAdapter::setRecording(bool recording) {
@@ -154,10 +155,11 @@ bool VideoWriterAdapter::isOpened() const {
     return manager_ && manager_->isOpened();
 }
 
-void VideoWriterAdapter::writeAudioFrame(const EncodedFrame& frame) {
+int VideoWriterAdapter::writeAudioFrame(const EncodedFrame& frame) {
     if (manager_) {
-        manager_->writeAudioFrame(frame);
+        return manager_->writeAudioFrame(frame);
     }
+    return -1;
 }
 
 // VideoFileManager implementation
@@ -196,7 +198,10 @@ bool VideoFileManager::init(const std::string& filename, int width, int height, 
 
     // Ensure directory exists
     if (!config_.basePath.empty()) {
-        ensureDirectoryExists(config_.basePath);
+        if (!ensureDirectoryExists(config_.basePath)) {
+            std::cerr << "VideoFileManager: Created new directory error: " << config_.basePath << std::endl;
+            return false;
+        }
     }
 
     // Create first file
@@ -262,7 +267,9 @@ bool VideoFileManager::createNewFile() {
     // Loop overwrite mode: check if old files need to be deleted
     if (config_.loop.enabled) {
         while (shouldDeleteOldFiles()) {
-            deleteOldestFile();
+            if (!deleteOldestFile()) {
+                return false;
+            }
         }
     }
 
@@ -296,17 +303,17 @@ bool VideoFileManager::createNewFile() {
     return true;
 }
 
-void VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
+int VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
     if (config_.format == WriterFormat::AAC) {
-        return;
+        return 0;
     }
 
     if (!isOpened_.load(std::memory_order_acquire) || !writer_) {
-        return;
+        return -1;
     }
 
     if (!isRecording_.load(std::memory_order_acquire)) {
-        return;
+        return -1;
     }
 
     // Check disk space
@@ -314,12 +321,14 @@ void VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
         // Space insufficient, try deleting old files
         if (config_.loop.enabled) {
             while (shouldDeleteOldFiles() && !checkDiskSpace()) {
-                deleteOldestFile();
+                if (!deleteOldestFile()) {
+                    return -1;
+                }
             }
         }
         if (!checkDiskSpace()) {
             std::cerr << "VideoFileManager: Disk space critical, dropping frame" << std::endl;
-            return;
+            return -1;
         }
     }
 
@@ -332,7 +341,7 @@ void VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
             // Immediately create new file
             if (!createNewFile()) {
                 std::cerr << "VideoFileManager: Failed to create new file" << std::endl;
-                return;
+                return -1;
             }
         } else {
             // Write this frame and wait for keyframe
@@ -344,7 +353,7 @@ void VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
             // Keyframe arrived, create new file
             if (!createNewFile()) {
                 std::cerr << "VideoFileManager: Failed to create new file" << std::endl;
-                return;
+                return -1;
             }
             pendingSplit_.store(false, std::memory_order_release);
         } else {
@@ -355,9 +364,14 @@ void VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
     // Write frame with size tracking under mutex protection
     std::lock_guard<std::mutex> lock(writeMutex_);
     if (writer_ && writer_->isRecording()) {
-        writer_->writeVideoFrame(frame);
-        currentFileSize_ += frame.size;
+        int ret = writer_->writeVideoFrame(frame);
+        if (ret > 0) {
+            currentFileSize_ += frame.size;
+        }
+        return ret;
     }
+
+    return -1;
 }
 
 bool VideoFileManager::isOpened() const {
@@ -371,12 +385,12 @@ void VideoFileManager::setRecording(bool recording) {
     }
 }
 
-void VideoFileManager::writeAudioFrame(const EncodedFrame& frame) {
+int VideoFileManager::writeAudioFrame(const EncodedFrame& frame) {
     if (!isOpened_.load(std::memory_order_acquire) || !writer_) {
-        return;
+        return -1;
     }
     if (!isRecording_.load(std::memory_order_acquire)) {
-        return;
+        return -1;
     }
 
     if (config_.format == WriterFormat::AAC) {
@@ -385,12 +399,14 @@ void VideoFileManager::writeAudioFrame(const EncodedFrame& frame) {
             // Space insufficient, try deleting old files
             if (config_.loop.enabled) {
                 while (shouldDeleteOldFiles() && !checkDiskSpace()) {
-                    deleteOldestFile();
+                    if (!deleteOldestFile()) {
+                        return -1;
+                    }
                 }
             }
             if (!checkDiskSpace()) {
                 std::cerr << "VideoFileManager: Disk space critical, dropping frame" << std::endl;
-                return;
+                return -1;
             }
         }
 
@@ -401,7 +417,7 @@ void VideoFileManager::writeAudioFrame(const EncodedFrame& frame) {
         if (needSplit) {
             if (!createNewFile()) {
                 std::cerr << "VideoFileManager: Failed to create new file" << std::endl;
-                return;
+                return -1;
             }
         }
     }
@@ -409,9 +425,14 @@ void VideoFileManager::writeAudioFrame(const EncodedFrame& frame) {
     std::lock_guard<std::mutex> lock(writeMutex_);
 
     if (writer_->isRecording()) {
-        writer_->writeAudioFrame(frame);
-        currentFileSize_ += frame.size;
+        int ret = writer_->writeAudioFrame(frame);
+        if (ret > 0) {
+            currentFileSize_ += frame.size;
+        }
+        return ret;
     }
+
+    return -1;
 }
 
 bool VideoFileManager::shouldSplitByTime() const {
@@ -448,12 +469,12 @@ bool VideoFileManager::shouldDeleteOldFiles() const {
     return static_cast<int>(files.size()) >= config_.loop.maxTotalFiles;
 }
 
-void VideoFileManager::deleteOldestFile() {
+bool VideoFileManager::deleteOldestFile() {
     std::vector<std::pair<std::string, std::time_t>> files;
     listRecordFiles(files);
 
     if (files.empty()) {
-        return;
+        return false;
     }
 
     // Sort by modification time, oldest first
@@ -466,14 +487,18 @@ void VideoFileManager::deleteOldestFile() {
 #ifdef _WIN32
     if (DeleteFileA(fullPath.c_str())) {
         std::cout << "VideoFileManager: Deleted oldest file: " << fullPath << std::endl;
+        return true;
     } else {
         std::cerr << "VideoFileManager: Failed to delete: " << fullPath << std::endl;
+        return false;
     }
 #else
     if (unlink(fullPath.c_str()) == 0) {
         std::cout << "VideoFileManager: Deleted oldest file: " << fullPath << std::endl;
+        return true;
     } else {
         std::cerr << "VideoFileManager: Failed to delete: " << fullPath << std::endl;
+        return false;
     }
 #endif
 }

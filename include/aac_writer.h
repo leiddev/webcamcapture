@@ -22,8 +22,8 @@ public:
               int audioSampleRate, int audioChannels,
               const std::vector<uint8_t>& audioAsc) override;
     void close() override;
-    void writeVideoFrame(const EncodedFrame& frame) override;
-    void writeAudioFrame(const EncodedFrame& frame) override;
+    int writeVideoFrame(const EncodedFrame& frame) override;
+    int writeAudioFrame(const EncodedFrame& frame) override;
     void setRecording(bool recording) override;
     bool isRecording() const override { return recording_; }
     bool isOpened() const override { return storage_ && storage_->isOpen(); }

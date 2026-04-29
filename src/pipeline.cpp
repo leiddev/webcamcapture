@@ -542,7 +542,10 @@ void VideoPipeline::recordLoop() {
         }
         
         if (writer_ && writer_->isRecording()) {
-            writer_->writeVideoFrame(frame);
+            if (writer_->writeVideoFrame(frame) < 0) {
+                std::cerr << "Warning: Failed to write video frame" << std::endl;
+                break;
+            }
         }
     }
 

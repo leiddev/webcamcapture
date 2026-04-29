@@ -23,24 +23,24 @@ public:
               int audioSampleRate, int audioChannels,
               const std::vector<uint8_t>& audioAsc);
     void close() override;
-    void writeVideoFrame(const EncodedFrame& frame) override;
-    void writeAudioFrame(const EncodedFrame& frame) override;
+    int writeVideoFrame(const EncodedFrame& frame) override;
+    int writeAudioFrame(const EncodedFrame& frame) override;
     void setRecording(bool recording) override;
     bool isRecording() const override { return recording_; }
     bool isOpened() const override { return storage_ && storage_->isOpen(); }
 
 private:
-    void writeTsPacket(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);
-    void writePesPacket(const uint8_t* nalData, size_t nalSize, int64_t pts, int64_t dts, bool keyframe);
-    void writePat();
-    void writePmt();
-    void writeSection(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);
+    int writeTsPacket(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);
+    int writePesPacket(const uint8_t* nalData, size_t nalSize, int64_t pts, int64_t dts, bool keyframe);
+    int writePat();
+    int writePmt();
+    int writeSection(const uint8_t* data, size_t size, uint16_t pid, bool payloadStart);
     void crc32(const uint8_t* data, size_t len, uint8_t out[4]);
 
     // Audio TS/PES packet writing
-    void writeAudioPesPacket(const uint8_t* data, size_t size, int64_t pts);
+    int writeAudioPesPacket(const uint8_t* data, size_t size, int64_t pts);
 
-    void mediaWrite(const uint8_t* data, size_t len);
+    int mediaWrite(const uint8_t* data, size_t len);
 
     std::unique_ptr<BufferedStorageDevice> storage_;
     int width_ = 0;
