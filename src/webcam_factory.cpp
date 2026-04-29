@@ -1,5 +1,6 @@
 #include "webcam_factory.h"
 #include "webcam_interface.h"
+#include "test_pattern_capture.h"
 
 #ifdef _WIN32
 #include "vfw_capture.h"
@@ -9,6 +10,9 @@
 #endif
 
 std::unique_ptr<WebcamCaptureImpl> WebcamFactory::create(const WebcamConfig& config) {
+    if (config.backend == CaptureBackend::TEST_PATTERN) {
+        return std::make_unique<TestPatternCapture>(config);
+    }
 #ifdef _WIN32
     if (config.backend == CaptureBackend::DIRECTSHOW) {
         return std::make_unique<DirectShowCapture>(config);
@@ -22,6 +26,9 @@ std::unique_ptr<WebcamCaptureImpl> WebcamFactory::create(const WebcamConfig& con
 }
 
 int WebcamFactory::getDeviceCount(CaptureBackend backend) {
+    if (backend == CaptureBackend::TEST_PATTERN) {
+        return TestPatternCapture::getDeviceCount();
+    }
 #ifdef _WIN32
   if (backend == CaptureBackend::DIRECTSHOW) {
       return DirectShowCapture::getDeviceCount();
@@ -35,6 +42,9 @@ int WebcamFactory::getDeviceCount(CaptureBackend backend) {
 }
 
 bool WebcamFactory::getDeviceInfo(CaptureBackend backend, int index, std::string& name, std::string& path) {
+    if (backend == CaptureBackend::TEST_PATTERN) {
+        return TestPatternCapture::getDeviceInfo(index, name, path);
+    }
 #ifdef _WIN32
     if (backend == CaptureBackend::DIRECTSHOW) {
         return DirectShowCapture::getDeviceInfo(index, name, path);

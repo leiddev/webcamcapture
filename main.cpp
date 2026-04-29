@@ -109,6 +109,7 @@ void printUsage(const char* programName) {
 #ifdef _WIN32
     std::cout << "  --vfw              Use VFW capture backend (default: DirectShow)" << std::endl;
 #endif
+    std::cout << "  --test-pattern     Use virtual test-pattern generator (no camera needed)" << std::endl;
     std::cout << "  --device <index>   Camera device index (default: 0)" << std::endl;
     std::cout << "  --jpeg             Start in JPEG capture mode (default: RTSP)" << std::endl;
     std::cout << "  --rtsp             Start RTSP streaming server (default)" << std::endl;
@@ -398,6 +399,8 @@ int main(int argc, char* argv[]) {
 #ifdef _WIN32
             backend = CaptureBackend::VFW;
 #endif
+        } else if (arg == "--test-pattern") {
+            backend = CaptureBackend::TEST_PATTERN;
         }
     }
 

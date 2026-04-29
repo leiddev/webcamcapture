@@ -106,6 +106,7 @@ webcam_capture [options]
 Common options:
 
 - `--vfw` - Use VFW capture backend (default: DirectShow) (Windows only)
+- `--test-pattern` - Use virtual test-pattern generator (color bars, no camera required)
 - `--device <index>` - Camera device index (default: 0)
 - `--jpeg` - Start in **JPEG capture mode** (default is RTSP mode)
 - `--rtsp` - Start in **RTSP streaming mode** (default)
@@ -136,6 +137,9 @@ Examples:
 ```bash
 # Default: RTSP mode, 1280x720@30fps, 2Mbps, port 8554, OSD enabled, x264 encoder
 webcam_capture
+
+# Test pattern mode: color-bar generator (no camera needed, useful for debugging)
+webcam_capture --test-pattern
 
 # RTSP mode at 1280x720@30fps with OSD disabled
 webcam_capture --rtsp --width 1280 --height 720 --fps 30 --no-osd

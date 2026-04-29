@@ -50,6 +50,7 @@ endif()
 target_sources(webcam_capture PRIVATE
     src/webcam_interface.cpp
     src/webcam_factory.cpp
+    src/test_pattern_capture.cpp
     src/audio_capture_interface.cpp
     src/audio_capture_factory.cpp
     src/rgb_converter.cpp

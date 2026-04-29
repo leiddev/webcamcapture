@@ -40,9 +40,10 @@ enum Property {
 
 // CaptureBackend: Target capture API (platform-specific)
 enum class CaptureBackend {
-    AUTO,        // Auto-detect best available backend
-    VFW,         // Windows VFW (Video for Windows)
-    DIRECTSHOW   // Windows DirectShow
+    AUTO,          // Auto-detect best available backend
+    VFW,           // Windows VFW (Video for Windows)
+    DIRECTSHOW,    // Windows DirectShow
+    TEST_PATTERN   // Virtual test pattern generator (color bars)
 };
 
 // WebcamConfig: User-facing configuration struct for capture device
