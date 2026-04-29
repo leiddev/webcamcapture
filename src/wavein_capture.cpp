@@ -18,6 +18,61 @@ WaveInCapture::WaveInCapture(int deviceIndex)
 
 WaveInCapture::~WaveInCapture() { close(); }
 
+#if USE_THREAD_CALLBACK
+DWORD WINAPI WaveInCapture::WaveInThreadStatic(LPVOID param) {
+    auto* self = static_cast<WaveInCapture*>(param);
+    self->WaveInThread();
+    return 0;
+}
+
+void WaveInCapture::WaveInThread() {
+    // Thread message queue is created lazily on first PostMessage, but we
+    // need it before waveInOpen() to ensure the thread can receive messages.
+    // Posting a dummy message creates the queue if it does not yet exist.
+    PeekMessage(nullptr, nullptr, 0, 0, PM_NOREMOVE);
+
+    SetEvent(readyEvent_);
+
+    MSG msg;
+    while (GetMessage(&msg, nullptr, 0, 0)) {
+        // WIM_* messages arrive as thread messages; handle them directly.
+        if (msg.hwnd == nullptr) {
+            switch (msg.message) {
+            case MM_WIM_OPEN:
+                std::cout << "WaveInCapture: open (thread)" << std::endl;
+                break;
+            case MM_WIM_DATA: {
+                auto* hdr = reinterpret_cast<WAVEHDR*>(msg.lParam);
+                if (hdr->lpData && hdr->dwBytesRecorded > 0) {
+                    int samples = hdr->dwBytesRecorded / (channels_ * sizeof(int16_t));
+                    auto ts = std::chrono::duration_cast<std::chrono::microseconds>(
+                        std::chrono::steady_clock::now() - startTimestamp_);
+                    AudioFrame f(reinterpret_cast<int16_t*>(hdr->lpData), samples,
+                        channels_, sampleRate_, ts.count());
+                    frameQueue_->tryPush(std::move(f));
+                }
+                hdr->dwBytesRecorded = 0;
+                hdr->dwFlags = 0;
+                waveInPrepareHeader(hwi_, hdr, sizeof(WAVEHDR));
+                waveInAddBuffer(hwi_, hdr, sizeof(WAVEHDR));
+                break;
+            }
+            case MM_WIM_CLOSE:
+                std::cout << "WaveInCapture: close (thread)" << std::endl;
+                if (running_) {
+                    isDeviceError_ = true;
+                }
+                break;
+            }
+        }
+        else {
+            TranslateMessage(&msg);
+            DispatchMessage(&msg);
+        }
+    }
+}
+
+#else
 // static
 DWORD WINAPI WaveInCapture::WaveInCallbackStatic(HANDLE h, UINT msg, DWORD_PTR instance, DWORD_PTR p1, DWORD_PTR p2) {
     auto* self = reinterpret_cast<WaveInCapture*>(instance);
@@ -50,10 +105,14 @@ DWORD WaveInCapture::WaveInCallback(HANDLE h, UINT msg, DWORD_PTR p1, DWORD_PTR 
         break;
     case WIM_CLOSE:
         std::cout << "WaveInCapture: close" << std::endl;
+        if (running_) {
+            isDeviceError_ = true;
+        }
         break;
     }
     return 0;
 }
+#endif  // USE_THREAD_CALLBACK
 
 bool WaveInCapture::open(int deviceIndex) {
     close();
@@ -67,15 +126,41 @@ bool WaveInCapture::open(int deviceIndex) {
     waveFmt_.cbSize = 0;
 
     frameQueue_ = std::make_unique<FrameQueue<AudioFrame>>(NUM_BUFFERS * 2);
-    running_ = true;
     deviceIndex_ = deviceIndex;
+    isDeviceError_ = true;
 
     UINT devId = (deviceIndex >= 0) ? static_cast<UINT>(deviceIndex) : WAVE_MAPPER;
 
-    MMRESULT result = waveInOpen(&hwi_, devId, &waveFmt_,
-                                 reinterpret_cast<DWORD_PTR>(&WaveInCallbackStatic),
-                                 reinterpret_cast<DWORD_PTR>(this),
-                                 CALLBACK_FUNCTION);
+    MMRESULT result;
+#if USE_THREAD_CALLBACK
+    readyEvent_ = CreateEvent(nullptr, FALSE, FALSE, nullptr);
+    thread_ = CreateThread(nullptr, 0, &WaveInCapture::WaveInThreadStatic,
+                            this, CREATE_SUSPENDED, &threadId_);
+    if (!thread_) {
+        CloseHandle(readyEvent_);
+        readyEvent_ = nullptr;
+        std::cerr << "WaveInCapture: CreateThread failed" << std::endl;
+        close();
+        return false;
+    }
+    ResumeThread(thread_);
+    if (!readyEvent_) {
+        WaitForSingleObject(readyEvent_, INFINITE);
+        CloseHandle(readyEvent_);
+    }
+    readyEvent_ = nullptr;
+
+    result = waveInOpen(&hwi_, devId, &waveFmt_,
+                        threadId_,
+                        reinterpret_cast<DWORD_PTR>(this),
+                        CALLBACK_THREAD);
+#else
+    result = waveInOpen(&hwi_, devId, &waveFmt_,
+                        reinterpret_cast<DWORD_PTR>(&WaveInCallbackStatic),
+                        reinterpret_cast<DWORD_PTR>(this),
+                        CALLBACK_FUNCTION);
+#endif
+
     if (result != MMSYSERR_NOERROR) {
         std::string msg;
         switch (result) {
@@ -123,11 +208,15 @@ bool WaveInCapture::open(int deviceIndex) {
         return false;
     }
 
+    running_ = true;
+    isDeviceError_ = false;
+
     return true;
 }
 
 void WaveInCapture::close() {
     running_ = false;
+    isDeviceError_ = false;
 
     if (hwi_) {
         waveInStop(hwi_);
@@ -144,6 +233,17 @@ void WaveInCapture::close() {
     buffers_.clear();
     headers_.clear();
     frameQueue_.reset();
+
+#if USE_THREAD_CALLBACK
+    if (thread_) {
+        // Post WM_QUIT to the thread message queue so GetMessage returns 0.
+        PostThreadMessage(threadId_, WM_QUIT, 0, 0);
+        WaitForSingleObject(thread_, INFINITE);
+        CloseHandle(thread_);
+        thread_ = nullptr;
+        threadId_ = 0;
+    }
+#endif
 }
 
 bool WaveInCapture::read(AudioFrame& frame) {
@@ -185,5 +285,5 @@ bool WaveInCapture::getDeviceInfo(int index, std::string& name, std::string& pat
 
 bool WaveInCapture::checkDeviceStatus() {
     if (!hwi_) return false;
-    return true;
+    return !isDeviceError_;
 }
