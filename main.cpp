@@ -110,6 +110,7 @@ void printUsage(const char* programName) {
     std::cout << "  --vfw              Use VFW capture backend (default: DirectShow)" << std::endl;
 #endif
     std::cout << "  --test-pattern     Use virtual test-pattern generator (no camera needed)" << std::endl;
+    std::cout << "  --test-audio-wave  Use virtual audio wave generator (no audio needed)" << std::endl;
     std::cout << "  --device <index>   Camera device index (default: 0)" << std::endl;
     std::cout << "  --jpeg             Start in JPEG capture mode (default: RTSP)" << std::endl;
     std::cout << "  --rtsp             Start RTSP streaming server (default)" << std::endl;

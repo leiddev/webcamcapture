@@ -107,6 +107,7 @@ Common options:
 
 - `--vfw` - Use VFW capture backend (default: DirectShow) (Windows only)
 - `--test-pattern` - Use virtual test-pattern generator (color bars, no camera required)
+- `--test-audio-wave` - Use virtual audio wave generator (sine tone, no microphone required)
 - `--device <index>` - Camera device index (default: 0)
 - `--jpeg` - Start in **JPEG capture mode** (default is RTSP mode)
 - `--rtsp` - Start in **RTSP streaming mode** (default)
@@ -140,6 +141,12 @@ webcam_capture
 
 # Test pattern mode: color-bar generator (no camera needed, useful for debugging)
 webcam_capture --test-pattern
+
+# Test audio-wave mode: sine-wave generator (no microphone needed, useful for audio pipeline debugging)
+webcam_capture --test-audio-wave
+
+# Full virtual pipeline: test-pattern + test-audio-wave (no hardware needed)
+webcam_capture --test-pattern --test-audio-wave
 
 # RTSP mode at 1280x720@30fps with OSD disabled
 webcam_capture --rtsp --width 1280 --height 720 --fps 30 --no-osd
@@ -187,7 +194,7 @@ rtsp://<server-ip>:8554/live
 ## Pipeline Flow
 
 ```
-Webcam Capture
+Webcam Capture (V4L2 / DirectShow / VFW / TestPattern)
     ↓
 FrameQueue
     ↓
@@ -217,7 +224,7 @@ Network       MP4/TS File
 
 ## Audio Pipeline (parallel)
 ```
-Audio Capture (ALSA/WaveIn)
+Audio Capture (ALSA / WaveIn / TestWave)
     ↓
 FrameQueue
     ↓
