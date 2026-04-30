@@ -54,12 +54,14 @@ bool RockchipEncoder::init(int width, int height, int fps, int bitrate) {
     // Calculate buffer sizes
     // I420: Y plane (16-byte aligned) + U plane + V plane
     size_t yStride   = MPP_ALIGN(width_, 16);
-    size_t cStride   = MPP_ALIGN(width_, 16) / 2;
-    size_t ySize     = yStride * MPP_ALIGN(height_, 16);
-    size_t cSize     = cStride * MPP_ALIGN(height_, 16) / 2;
+    size_t cStride   = yStride / 2;
+    size_t alignedH  = MPP_ALIGN(height_, 16);
+    size_t ySize     = yStride * alignedH;       // Y plane total size (with vertical padding)
+    size_t cSize     = cStride * alignedH / 2;   // Single chroma plane total size (with vertical padding)
     size_t frmSize   = ySize + cSize * 2;
-    // Output packet buffer estimated by upper bound of single frame; YUV420SP uses 1.5x pixel bytes
-    size_t pktSize  = MPP_ALIGN(width_, 64) * MPP_ALIGN(width_, 64) * 3  / 2;
+    
+    // Output packet buffer estimated by upper bound of single frame
+    size_t pktSize = MPP_ALIGN(width_, 16) * MPP_ALIGN(height_, 16) * 3 / 2;
 
     ret = mpp_buffer_get(bufGrp_, &frmBuf_, frmSize);
     if (ret != MPP_OK) {
@@ -173,33 +175,47 @@ EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data, int64_t timestampU
     }
 
     // Copy I420 into hardware buffer
-    // I420: Y (width*height) + U (width*height/4) + V (width*height/4)
+    // Use the same stride calculations as init() so the buffer layout is consistent
     uint8_t* buf = static_cast<uint8_t*>(mpp_buffer_get_ptr(frmBuf_));
 
-    size_t yRowBytes = static_cast<size_t>(width_);
-    size_t cRowBytes = static_cast<size_t>(width_) / 2;
-    size_t ySize    = yRowBytes * static_cast<size_t>(height_);
-    size_t cSize    = ySize / 4;
+    const size_t yStride  = MPP_ALIGN(width_, 16);
+    const size_t cStride  = yStride / 2;
+    const size_t alignedH = MPP_ALIGN(height_, 16);
+    const size_t ySize    = yStride * alignedH;        // Y plane total size (with vertical padding)
+    const size_t cSize    = cStride * alignedH / 2;    // Single chroma plane total size (with vertical padding)
 
-    // Y plane
-    for (int r = 0; r < height_; ++r) {
-        memcpy(buf + static_cast<size_t>(r) * yRowBytes,
-               i420Data + static_cast<size_t>(r) * yRowBytes,
-               yRowBytes);
+    // Y plane: copy each row, fill full yStride rows
+    const uint8_t* srcY = i420Data;
+    for (size_t r = 0; r < static_cast<size_t>(height_); ++r) {
+        memcpy(buf + r * yStride, srcY + r * static_cast<size_t>(width_), static_cast<size_t>(width_));
     }
-    // U plane
-    const uint8_t* uSrc = i420Data + ySize;
-    for (int r = 0; r < height_ / 2; ++r) {
-        memcpy(buf + ySize + static_cast<size_t>(r) * cRowBytes,
-               uSrc + static_cast<size_t>(r) * cRowBytes,
-               cRowBytes);
+    // Fill unused Y rows (when height is not 16-aligned) with black
+    for (size_t r = static_cast<size_t>(height_); r < alignedH; ++r) {
+        memset(buf + r * yStride, 0, yStride);
     }
-    // V plane
-    const uint8_t* vSrc = i420Data + ySize + cSize;
+
+    // U plane: copy each row, fill full cStride rows
+    const uint8_t* srcU = i420Data + static_cast<size_t>(width_) * static_cast<size_t>(height_);
     for (int r = 0; r < height_ / 2; ++r) {
-        memcpy(buf + ySize + cSize + static_cast<size_t>(r) * cRowBytes,
-               vSrc + static_cast<size_t>(r) * cRowBytes,
-               cRowBytes);
+        memcpy(buf + ySize + static_cast<size_t>(r) * cStride,
+               srcU + static_cast<size_t>(r) * (static_cast<size_t>(width_) / 2),
+               static_cast<size_t>(width_) / 2);
+    }
+    // Fill unused U rows with neutral chroma (128)
+    for (size_t r = static_cast<size_t>(height_) / 2; r < alignedH / 2; ++r) {
+        memset(buf + ySize + r * cStride, 128, cStride);
+    }
+
+    // V plane: target offset is ySize + cSize (correct, matches init allocation)
+    const uint8_t* srcV = i420Data + static_cast<size_t>(width_) * static_cast<size_t>(height_) * 5 / 4;
+    for (int r = 0; r < height_ / 2; ++r) {
+        memcpy(buf + ySize + cSize + static_cast<size_t>(r) * cStride,
+               srcV + static_cast<size_t>(r) * (static_cast<size_t>(width_) / 2),
+               static_cast<size_t>(width_) / 2);
+    }
+    // Fill unused V rows with neutral chroma (128)
+    for (size_t r = static_cast<size_t>(height_) / 2; r < alignedH / 2; ++r) {
+        memset(buf + ySize + cSize + r * cStride, 128, cStride);
     }
 
     mpp_buffer_sync_begin(frmBuf_);
