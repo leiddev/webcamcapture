@@ -6,10 +6,11 @@
 #else
 #include "wavein_capture.h"
 #endif
+#include "test_wave_capture.h"
 
 std::unique_ptr<AudioCaptureImpl> AudioCaptureFactory::create(const AudioCaptureConfig& config) {
     if (config.backend == AudioCaptureBackend::TEST_WAVE) {
-        //return std::make_unique<TestWaveCapture>(config);
+        return std::make_unique<TestWaveCapture>(config);
     }
 #ifdef __linux__
     return std::make_unique<ALSACapture>(config);

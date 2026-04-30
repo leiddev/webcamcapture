@@ -53,6 +53,7 @@ target_sources(webcam_capture PRIVATE
     src/test_pattern_capture.cpp
     src/audio_capture_interface.cpp
     src/audio_capture_factory.cpp
+    src/test_wave_capture.cpp
     src/rgb_converter.cpp
     src/jpeg_decoder.cpp
     src/x264_encoder.cpp

@@ -228,6 +228,9 @@ bool runRtspMode(const VideoPipeline::Config& config) {
         std::cout << "Platform: Linux (V4L2)" << std::endl;
 #endif
     }
+    if (config.audio.backend == AudioCaptureBackend::TEST_WAVE) {
+        std::cout << "Audio capturer: Test wave (single tone signal)" << std::endl;
+    }
 
     std::cout << "Resolution: " << config.width << "x" << config.height << std::endl;
     std::cout << "FPS: " << config.fps << std::endl;
