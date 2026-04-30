@@ -4,8 +4,9 @@
 #include <iostream>
 #include <alsa/asoundlib.h>
 
-ALSACapture::ALSACapture(int deviceIndex)
-    : AudioCaptureImpl(deviceIndex), pcm_(nullptr), sampleRate_(16000), channels_(1), frameSize_(1024), isDeviceError_(false) {}
+ALSACapture::ALSACapture(const AudioCaptureConfig& config)
+    : AudioCaptureImpl(config), pcm_(nullptr), sampleRate_(config.sampleRate), channels_(config.channels), 
+      frameSize_(config.frameSize), isDeviceError_(false) {}
 
 ALSACapture::~ALSACapture() { close(); }
 
@@ -157,16 +158,9 @@ bool ALSACapture::read(AudioFrame& frame) {
 
 bool ALSACapture::isOpened() const { return pcm_ != nullptr; }
 
-bool ALSACapture::setSampleRate(int sampleRate) {
-    if (pcm_) return false;
-    sampleRate_ = sampleRate;
-    return true;
-}
-
-bool ALSACapture::setChannels(int channels) {
-    if (pcm_) return false;
-    channels_ = channels;
-    return true;
+bool ALSACapture::checkDeviceStatus() {
+    if (!pcm_) return false;
+    return !isDeviceError_;
 }
 
 int ALSACapture::getDeviceCount() {
@@ -206,9 +200,4 @@ bool ALSACapture::getDeviceInfo(int index, std::string& name, std::string& path)
     name = "Default ALSA Capture Device";
     path = "default";
     return true;
-}
-
-bool ALSACapture::checkDeviceStatus() {
-    if (!pcm_) return false;
-    return !isDeviceError_;
 }

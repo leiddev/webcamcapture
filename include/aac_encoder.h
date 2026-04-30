@@ -16,7 +16,7 @@ class AACEncoder {
 public:
     virtual ~AACEncoder() {}
 
-    virtual bool init(int sampleRate, int channels, int bitrate = 128000) = 0;
+    virtual bool init(int sampleRate, int channels, int bitrate = 128000, int frameSize = 1024) = 0;
     virtual void close() = 0;
     virtual EncodedFrame encode(const int16_t* pcmData, int samples, int64_t timestampUs = 0) = 0;
 

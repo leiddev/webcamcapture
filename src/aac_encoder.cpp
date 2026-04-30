@@ -16,7 +16,7 @@ class FDKAACEncoder : public AACEncoder {
 public:
     FDKAACEncoder()
         : handle_(nullptr)
-        , sampleRate_(44100)
+        , sampleRate_(16000)
         , channels_(1)
         , bitrate_(128000)
         , frameSize_(AAC_SAMPLES_PER_FRAME)
@@ -24,12 +24,17 @@ public:
 
     ~FDKAACEncoder() override { close(); }
 
-    bool init(int sampleRate, int channels, int bitrate) override {
+    bool init(int sampleRate, int channels, int bitrate, int frameSize) override {
         close();
 
         sampleRate_ = sampleRate;
         channels_ = channels;
         bitrate_ = bitrate;
+
+        if (frameSize != AAC_SAMPLES_PER_FRAME) {
+            std::cerr << "FDKAAC: frameSize for AAC-LC must be 1024 samples per frame, current: " << frameSize << std::endl;
+            return false;
+        }
 
         // frameSize for AAC-LC is always 1024 samples per frame
         frameSize_ = AAC_SAMPLES_PER_FRAME;

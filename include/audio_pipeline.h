@@ -19,9 +19,11 @@ using AACFrameQueue = FrameQueue<EncodedFrame>;
 
 struct AudioPipelineConfig {
     bool enable = false;
+    AudioCaptureBackend backend = AudioCaptureBackend::AUTO;
     int deviceIndex = -1;  // -1 for auto
     int sampleRate = 16000;
     int channels = 1;      // 1=mono, 2=stereo
+    int frameSize = 1024;  // 1024 samples to be read per channel every time
     int bitrate = 128000;
 };
 

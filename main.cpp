@@ -413,6 +413,8 @@ int main(int argc, char* argv[]) {
 #endif
         } else if (arg == "--test-pattern") {
             backend = CaptureBackend::TEST_PATTERN;
+        } else if (arg == "--test-audio-wave") {
+            audioConfig.backend = AudioCaptureBackend::TEST_WAVE;
         }
     }
 

@@ -1,7 +1,7 @@
 #include "audio_capture_interface.h"
 #include "audio_capture_factory.h"
 
-AudioCapture::AudioCapture(int deviceIndex) : impl_(AudioCaptureFactory::create(deviceIndex)) {}
+AudioCapture::AudioCapture(const AudioCaptureConfig& config) : impl_(AudioCaptureFactory::create(config)) {}
 
 AudioCapture::~AudioCapture() {
     if (impl_) {
@@ -25,16 +25,6 @@ bool AudioCapture::read(AudioFrame& frame) {
 
 bool AudioCapture::isOpened() const {
     return impl_ && impl_->isOpened();
-}
-
-bool AudioCapture::setSampleRate(int sampleRate) {
-    if (!impl_) return false;
-    return impl_->setSampleRate(sampleRate);
-}
-
-bool AudioCapture::setChannels(int channels) {
-    if (!impl_) return false;
-    return impl_->setChannels(channels);
 }
 
 bool AudioCapture::checkDeviceStatus() {

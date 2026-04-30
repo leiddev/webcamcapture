@@ -13,7 +13,7 @@ class AudioCaptureFactory {
 public:
     // create: Instantiate a capture backend for the given device
     // Selects ALSA (Linux) or WaveIn (Windows) based on platform
-    static std::unique_ptr<AudioCaptureImpl> create(int deviceIndex = 0);
+    static std::unique_ptr<AudioCaptureImpl> create(const AudioCaptureConfig& config);
 
     // getDeviceCount: Return number of available capture devices for current platform
     static int getDeviceCount();

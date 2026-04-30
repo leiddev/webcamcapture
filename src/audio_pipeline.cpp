@@ -28,17 +28,8 @@ bool AudioPipeline::start(const AudioPipelineConfig& config) {
     audioRecordQueue_.setBlocking(true);
 
     // Create audio capture
-    capture_ = std::make_unique<AudioCapture>(config.deviceIndex);
-
-    // Configure sample rate and channels before opening
-    if (!capture_->setSampleRate(config.sampleRate)) {
-        std::cerr << "AudioPipeline: failed to set sample rate" << std::endl;
-        return false;
-    }
-    if (!capture_->setChannels(config.channels)) {
-        std::cerr << "AudioPipeline: failed to set channels" << std::endl;
-        return false;
-    }
+    capture_ = std::make_unique<AudioCapture>(AudioCaptureConfig{
+        config_.backend, config_.deviceIndex, config_.sampleRate, config_.channels, config_.frameSize});
 
     if (!capture_->open(config.deviceIndex)) {
         std::cerr << "AudioPipeline: failed to open audio capture" << std::endl;
@@ -50,7 +41,7 @@ bool AudioPipeline::start(const AudioPipelineConfig& config) {
 
     // Create AAC encoder using the factory function
     encoder_ = createAACEncoder();
-    if (!encoder_->init(config.sampleRate, config.channels, config.bitrate)) {
+    if (!encoder_->init(config.sampleRate, config.channels, config.bitrate, config_.frameSize)) {
         std::cerr << "AudioPipeline: failed to initialize AAC encoder" << std::endl;
         return false;
     }

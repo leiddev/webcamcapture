@@ -32,7 +32,7 @@
 
 class WaveInCapture : public AudioCaptureImpl {
 public:
-    explicit WaveInCapture(int deviceIndex = -1);
+    explicit WaveInCapture(const AudioCaptureConfig& config = AudioCaptureConfig());
 
     ~WaveInCapture() override;
 
@@ -40,14 +40,10 @@ public:
     void close() override;
     bool read(AudioFrame& frame) override;
     bool isOpened() const override;
-
-    bool setSampleRate(int sampleRate) override;
-    bool setChannels(int channels) override;
+    bool checkDeviceStatus() override;
 
     static int getDeviceCount();
     static bool getDeviceInfo(int index, std::string& name, std::string& path);
-
-    bool checkDeviceStatus() override;
 
 private:
     static constexpr int NUM_BUFFERS = 8;

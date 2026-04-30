@@ -8,12 +8,12 @@
 
 #pragma comment(lib, "winmm.lib")
 
-WaveInCapture::WaveInCapture(int deviceIndex)
-    : AudioCaptureImpl(deviceIndex)
+WaveInCapture::WaveInCapture(const AudioCaptureConfig& config)
+    : AudioCaptureImpl(config)
     , hwi_(nullptr)
-    , sampleRate_(16000)
-    , channels_(1)
-    , frameSize_(1024) {
+    , sampleRate_(config.sampleRate)
+    , channels_(config.channels)
+    , frameSize_(config.frameSize) {
 }
 
 WaveInCapture::~WaveInCapture() { close(); }
@@ -256,16 +256,9 @@ bool WaveInCapture::read(AudioFrame& frame) {
 
 bool WaveInCapture::isOpened() const { return hwi_ != nullptr; }
 
-bool WaveInCapture::setSampleRate(int sampleRate) {
-    if (hwi_) return false;
-    sampleRate_ = sampleRate;
-    return true;
-}
-
-bool WaveInCapture::setChannels(int channels) {
-    if (hwi_) return false;
-    channels_ = channels;
-    return true;
+bool WaveInCapture::checkDeviceStatus() {
+    if (!hwi_) return false;
+    return !isDeviceError_;
 }
 
 int WaveInCapture::getDeviceCount() {
@@ -284,9 +277,4 @@ bool WaveInCapture::getDeviceInfo(int index, std::string& name, std::string& pat
     name = caps.szPname;
     path = std::to_string(devId);
     return true;
-}
-
-bool WaveInCapture::checkDeviceStatus() {
-    if (!hwi_) return false;
-    return !isDeviceError_;
 }
