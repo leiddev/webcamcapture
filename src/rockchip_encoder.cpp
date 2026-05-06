@@ -184,38 +184,53 @@ EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data, int64_t timestampU
     const size_t ySize    = yStride * alignedH;        // Y plane total size (with vertical padding)
     const size_t cSize    = cStride * alignedH / 2;    // Single chroma plane total size (with vertical padding)
 
-    // Y plane: copy each row, fill full yStride rows
+    // Y plane
     const uint8_t* srcY = i420Data;
-    for (size_t r = 0; r < static_cast<size_t>(height_); ++r) {
-        memcpy(buf + r * yStride, srcY + r * static_cast<size_t>(width_), static_cast<size_t>(width_));
-    }
-    // Fill unused Y rows (when height is not 16-aligned) with black
-    for (size_t r = static_cast<size_t>(height_); r < alignedH; ++r) {
-        memset(buf + r * yStride, 0, yStride);
+    if (static_cast<size_t>(width_) == yStride) {
+        memcpy(buf, srcY, static_cast<size_t>(width_) * static_cast<size_t>(height_));
+    } else {
+        // Copy each row, fill full yStride rows
+        for (size_t r = 0; r < static_cast<size_t>(height_); ++r) {
+            memcpy(buf + r * yStride, srcY + r * static_cast<size_t>(width_), static_cast<size_t>(width_));
+        }
+        // Fill unused Y rows (when height is not 16-aligned) with black
+        for (size_t r = static_cast<size_t>(height_); r < alignedH; ++r) {
+            memset(buf + r * yStride, 0, yStride);
+        }
     }
 
-    // U plane: copy each row, fill full cStride rows
+    // U plane
     const uint8_t* srcU = i420Data + static_cast<size_t>(width_) * static_cast<size_t>(height_);
-    for (int r = 0; r < height_ / 2; ++r) {
-        memcpy(buf + ySize + static_cast<size_t>(r) * cStride,
-               srcU + static_cast<size_t>(r) * (static_cast<size_t>(width_) / 2),
-               static_cast<size_t>(width_) / 2);
-    }
-    // Fill unused U rows with neutral chroma (128)
-    for (size_t r = static_cast<size_t>(height_) / 2; r < alignedH / 2; ++r) {
-        memset(buf + ySize + r * cStride, 128, cStride);
+    if (static_cast<size_t>(width_) == yStride) {
+        memcpy(buf + ySize, srcU, static_cast<size_t>(width_) * static_cast<size_t>(height_) / 4);
+    } else {
+        // Copy each row, fill full cStride rows
+        for (int r = 0; r < height_ / 2; ++r) {
+            memcpy(buf + ySize + static_cast<size_t>(r) * cStride,
+                srcU + static_cast<size_t>(r) * (static_cast<size_t>(width_) / 2),
+                static_cast<size_t>(width_) / 2);
+        }
+        // Fill unused U rows with neutral chroma (128)
+        for (size_t r = static_cast<size_t>(height_) / 2; r < alignedH / 2; ++r) {
+            memset(buf + ySize + r * cStride, 128, cStride);
+        }
     }
 
-    // V plane: target offset is ySize + cSize (correct, matches init allocation)
+    // V plane
     const uint8_t* srcV = i420Data + static_cast<size_t>(width_) * static_cast<size_t>(height_) * 5 / 4;
-    for (int r = 0; r < height_ / 2; ++r) {
-        memcpy(buf + ySize + cSize + static_cast<size_t>(r) * cStride,
-               srcV + static_cast<size_t>(r) * (static_cast<size_t>(width_) / 2),
-               static_cast<size_t>(width_) / 2);
-    }
-    // Fill unused V rows with neutral chroma (128)
-    for (size_t r = static_cast<size_t>(height_) / 2; r < alignedH / 2; ++r) {
-        memset(buf + ySize + cSize + r * cStride, 128, cStride);
+    if (static_cast<size_t>(width_) == yStride) {
+        memcpy(buf + ySize + cSize, srcV, static_cast<size_t>(width_) * static_cast<size_t>(height_) / 4);
+    } else {
+        // Copy each row, fill full cStride rows
+        for (int r = 0; r < height_ / 2; ++r) {
+            memcpy(buf + ySize + cSize + static_cast<size_t>(r) * cStride,
+                srcV + static_cast<size_t>(r) * (static_cast<size_t>(width_) / 2),
+                static_cast<size_t>(width_) / 2);
+        }
+        // Fill unused V rows with neutral chroma (128)
+        for (size_t r = static_cast<size_t>(height_) / 2; r < alignedH / 2; ++r) {
+            memset(buf + ySize + cSize + r * cStride, 128, cStride);
+        }
     }
 
     mpp_buffer_sync_begin(frmBuf_);
