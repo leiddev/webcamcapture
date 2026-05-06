@@ -18,6 +18,7 @@
 #include "pipeline.h"
 #include "video_file_manager.h"
 #include "h264_encoder_factory.h"
+#include "jpeg_decoder_factory.h"
 
 std::string generateTimestamp() {
     auto now = std::chrono::system_clock::now();
@@ -119,22 +120,23 @@ void printUsage(const char* programName) {
     std::cout << "  --height <height>  Video height (default: 720)" << std::endl;
     std::cout << "  --fps <fps>        Video fps (default: 30)" << std::endl;
     std::cout << "  --bitrate <bps>    Video bitrate (default: 2000000)" << std::endl;
-    std::cout << "  --encoder <enc>   Encoder type: x264, rockchip (default: x264)" << std::endl;
+    std::cout << "  --encoder <enc>    Encoder type: x264, rockchip (default: x264)" << std::endl;
+    std::cout << "  --decoder <dec>    JPEG decoder type: libyuv, rockchip (default: libyuv)" << std::endl;
     std::cout << "  --no-osd           Disable OSD overlay (default: enabled)" << std::endl;
     std::cout << "  --detect           Enable face detection (default: disabled)" << std::endl;
     std::cout << "  --record [file]    Enable recording (optional filename)" << std::endl;
     std::cout << "  --format <fmt>     Recording format: mp4, ts or aac (default: mp4)" << std::endl;
     std::cout << "  --segment-duration <sec>  Max duration per file (default: 300)" << std::endl;
-    std::cout << "  --segment-size <MB>      Max size per file in MB (default: 1024)" << std::endl;
-    std::cout << "  --max-files <num>        Max files in loop mode (default: 100)" << std::endl;
-    std::cout << "  --loop                  Enable loop overwrite mode" << std::endl;
-    std::cout << "  --min-disk-space <MB>    Min free disk space in MB (default: 500)" << std::endl;
-    std::cout << "  --audio                 Enable audio capture (default: disabled)" << std::endl;
-    std::cout << "  --audio-device <idx>    Audio device index: 0,1,2,... (default: auto)" << std::endl;
-    std::cout << "  --audio-sample-rate <hz> Audio sample rate (default: 16000)" << std::endl;
-    std::cout << "  --audio-channels <n>   Audio channels: 1=mono, 2=stereo (default: 1)" << std::endl;
-    std::cout << "  --audio-bitrate <bps>   Audio bitrate (default: 128000)" << std::endl;
-    std::cout << "  --help             Show this help" << std::endl;
+    std::cout << "  --segment-size <MB>       Max size per file in MB (default: 1024)" << std::endl;
+    std::cout << "  --max-files <num>         Max files in loop mode (default: 100)" << std::endl;
+    std::cout << "  --loop                    Enable loop overwrite mode" << std::endl;
+    std::cout << "  --min-disk-space <MB>     Min free disk space in MB (default: 500)" << std::endl;
+    std::cout << "  --audio                   Enable audio capture (default: disabled)" << std::endl;
+    std::cout << "  --audio-device <idx>      Audio device index: 0,1,2,... (default: auto)" << std::endl;
+    std::cout << "  --audio-sample-rate <hz>  Audio sample rate (default: 16000)" << std::endl;
+    std::cout << "  --audio-channels <n>      Audio channels: 1=mono, 2=stereo (default: 1)" << std::endl;
+    std::cout << "  --audio-bitrate <bps>     Audio bitrate (default: 128000)" << std::endl;
+    std::cout << "  --help                    Show this help" << std::endl;
     std::cout << std::endl;
     std::cout << "Default mode: RTSP streaming mode" << std::endl;
     std::cout << "Press 's' to save snapshot, 'q' to quit" << std::endl;
@@ -237,6 +239,7 @@ bool runRtspMode(const VideoPipeline::Config& config) {
     std::cout << "FPS: " << config.fps << std::endl;
     std::cout << "Bitrate: " << config.bitrate << " bps" << std::endl;
     std::cout << "Encoder: " << (config.encoderType == EncoderType::ROCKCHIP_MPP ? "Rockchip MPP" : "x264") << std::endl;
+    std::cout << "JPEG Decoder: " << (config.jpegDecoderType == JpegDecoderType::ROCKCHIP_MPP ? "Rockchip MPP" : "libyuv") << std::endl;
     std::cout << "RTSP Port: " << config.rtspPort << std::endl;
     if (config.audio.enable) {
         std::cout << "Audio: " << config.audio.sampleRate << "Hz, "
@@ -318,6 +321,7 @@ int main(int argc, char* argv[]) {
     int fps = 30;
     int bitrate = 2000000;
     EncoderType encoderType = EncoderType::X264;
+    JpegDecoderType jpegDecoderType = JpegDecoderType::LIBYUV;
     int port = 8554;
     bool enableOsd = true;
     bool enableDetect = false;
@@ -366,6 +370,17 @@ int main(int argc, char* argv[]) {
 #endif
             } else {
                 encoderType = EncoderType::X264;
+            }
+        } else if (arg == "--decoder" && i + 1 < argc) {
+            std::string dec = argv[++i];
+            if (dec == "rockchip" || dec == "rockchip_mpp") {
+#ifdef __linux__
+                jpegDecoderType = JpegDecoderType::ROCKCHIP_MPP;
+#else
+                std::cerr << "Warning: rockchip decoder is only available on Linux. Using libyuv." << std::endl;
+#endif
+            } else {
+                jpegDecoderType = JpegDecoderType::LIBYUV;
             }
         } else if (arg == "--no-osd") {
             enableOsd = false;
@@ -440,6 +455,7 @@ int main(int argc, char* argv[]) {
         config.fps = fps;
         config.bitrate = bitrate;
         config.encoderType = encoderType;
+        config.jpegDecoderType = jpegDecoderType;
         config.rtspPort = port;
         config.enableOsd = enableOsd;
         config.enableDetect = enableDetect;

@@ -39,7 +39,7 @@ public:
         int fps = 30;
         int bitrate = 2000000;
         EncoderType encoderType = EncoderType::X264;
-        JpegDecoderType jpegDecoderType = JpegDecoderType::ROCKCHIP_MPP;
+        JpegDecoderType jpegDecoderType = JpegDecoderType::LIBYUV;
         int rtspPort = 8554;
         bool enableOsd = false;
         bool enableDetect = false;
