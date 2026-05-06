@@ -87,11 +87,12 @@ bool VideoPipeline::initCapture() {
 }
 
 bool VideoPipeline::initConverter() {
-    rgbConverter_ = std::make_unique<RgbConverter>();
+    rgbConverter_ = createRgbConverter(RgbConverterType::Auto);
     if (!rgbConverter_->init(config_.width, config_.height)) {
-        std::cerr << "Failed to initialize RGB converter" << std::endl;
+        std::cerr << "Failed to initialize RGB converter (" << rgbConverter_->getName() << ")" << std::endl;
         return false;
     }
+    std::cout << "RGB converter: " << rgbConverter_->getName() << std::endl;
     jpegDecoder_ = std::make_unique<JpegDecoder>();
     if (!jpegDecoder_->init(config_.width, config_.height)) {
         std::cerr << "Failed to initialize JPEG converter" << std::endl;
