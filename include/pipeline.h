@@ -13,6 +13,7 @@
 #include "frame_queue.h"
 #include "rgb_converter.h"
 #include "jpeg_decoder.h"
+#include "jpeg_decoder_factory.h"
 #include "h264_encoder.h"
 #include "h264_encoder_factory.h"
 #include "rtsp_server.h"
@@ -38,6 +39,7 @@ public:
         int fps = 30;
         int bitrate = 2000000;
         EncoderType encoderType = EncoderType::X264;
+        JpegDecoderType jpegDecoderType = JpegDecoderType::ROCKCHIP_MPP;
         int rtspPort = 8554;
         bool enableOsd = false;
         bool enableDetect = false;

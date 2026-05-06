@@ -1,24 +1,24 @@
-#include "jpeg_decoder.h"
+#include "libyuv_jpeg_decoder.h"
 
 #include <cstring>
 #include <iostream>
 #include <libyuv.h>
 
-JpegDecoder::JpegDecoder()
+LibyuvJpegDecoder::LibyuvJpegDecoder()
     : width_(0), height_(0) {
 }
 
-JpegDecoder::~JpegDecoder() {
+LibyuvJpegDecoder::~LibyuvJpegDecoder() {
 }
 
-bool JpegDecoder::init(int width, int height) {
+bool LibyuvJpegDecoder::init(int width, int height) {
     width_ = width;
     height_ = height;
 
     return true;
 }
 
-bool JpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* i420Out) {
+bool LibyuvJpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* i420Out) {
     if (!jpegData || jpegSize == 0 || !i420Out) {
         return false;
     }

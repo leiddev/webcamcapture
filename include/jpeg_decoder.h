@@ -3,22 +3,15 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <memory>
 
 class JpegDecoder {
 public:
-    JpegDecoder();
-    ~JpegDecoder();
-
-    bool init(int width, int height);
-
-    int getWidth() const { return width_; }
-    int getHeight() const { return height_; }
-
-    bool toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* i420Out);
-
-private:
-    int width_;
-    int height_;
+    virtual ~JpegDecoder() = default;
+    virtual bool init(int width, int height) = 0;
+    virtual int getWidth() const = 0;
+    virtual int getHeight() const = 0;
+    virtual bool toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* i420Out) = 0;
 };
 
-#endif // JPEG_DECODER_H
+#endif

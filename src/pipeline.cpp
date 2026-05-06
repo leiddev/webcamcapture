@@ -93,8 +93,8 @@ bool VideoPipeline::initConverter() {
         return false;
     }
     std::cout << "RGB converter: " << rgbConverter_->getName() << std::endl;
-    jpegDecoder_ = std::make_unique<JpegDecoder>();
-    if (!jpegDecoder_->init(config_.width, config_.height)) {
+    jpegDecoder_ = JpegDecoderFactory::create(config_.jpegDecoderType);
+    if (!jpegDecoder_ || !jpegDecoder_->init(config_.width, config_.height)) {
         std::cerr << "Failed to initialize JPEG converter" << std::endl;
         return false;
     }

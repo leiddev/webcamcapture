@@ -41,6 +41,7 @@ else()
         src/v4l2_capture.cpp
         src/alsa_capture.cpp
         src/rockchip_encoder.cpp
+        src/rockchip_jpeg_decoder.cpp
         src/dma_alloc.cpp
         src/rga_buffer.cpp
     )
@@ -57,7 +58,8 @@ target_sources(webcam_capture PRIVATE
     src/rgb_converter.cpp
     src/rgb_converter_libyuv.cpp
     src/rgb_converter_rga.cpp
-    src/jpeg_decoder.cpp
+    src/libyuv_jpeg_decoder.cpp
+    src/jpeg_decoder_factory.cpp
     src/x264_encoder.cpp
     src/h264_encoder_factory.cpp
     src/rtsp_server.cpp
