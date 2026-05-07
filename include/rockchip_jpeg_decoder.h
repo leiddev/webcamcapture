@@ -6,8 +6,8 @@
 #ifdef __linux__
 
 #include "rk_mpi.h"
-#include "mpp_frame.h"
 #include "mpp_buffer.h"
+#include "mpp_frame.h"
 #include "mpp_packet.h"
 
 #include <cstdint>
@@ -27,13 +27,14 @@ public:
     void close();
 
 private:
-    static constexpr int kRetryTimes = 30;
+    void copyYuv420pToI420(const uint8_t* yuv420p, int stride, uint8_t* i420Out,
+                           int width, int height);
 
     MppCtx ctx_ = nullptr;
     MppApi* mpi_ = nullptr;
-    MppBufferGroup bufGrp_ = nullptr;
-    MppBuffer frmBuf_ = nullptr;
-    MppBuffer pktBuf_ = nullptr;
+    MppBufferGroup frm_grp_ = nullptr;
+    MppBufferGroup pkt_grp_ = nullptr;
+    MppFrameFormat format_ = MPP_FMT_YUV420P;
 
     int width_ = 0;
     int height_ = 0;
