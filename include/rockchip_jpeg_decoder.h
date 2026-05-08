@@ -27,9 +27,8 @@ public:
     void close();
 
 private:
-    void copyYuv420pToI420(const uint8_t* yuv420p, int stride, uint8_t* i420Out,
-                           int width, int height);
-
+    static void copyNv12ToI420(const uint8_t* nv12, int horStride, int verStride,
+                        uint8_t* i420Out, int width, int height);
     MppCtx ctx_ = nullptr;
     MppApi* mpi_ = nullptr;
     MppBufferGroup buffGrp_ = nullptr;

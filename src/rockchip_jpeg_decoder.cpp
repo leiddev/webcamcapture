@@ -7,18 +7,6 @@
 
 #define MPP_ALIGN(x, a) (((x) + (a) - 1) & ~((a) - 1))
 
-static inline void copy_plane(uint8_t* dst, int dstStride,
-                              const uint8_t* src, int srcStride,
-                              int width, int height) {
-    if (dstStride == srcStride && dstStride == width) {
-        memcpy(dst, src, static_cast<size_t>(width) * height);
-    } else {
-        for (int r = 0; r < height; ++r) {
-            memcpy(dst + r * dstStride, src + r * srcStride, width);
-        }
-    }
-}
-
 RockchipJpegDecoder::RockchipJpegDecoder()
     : width_(0), height_(0), horStride_(0), verStride_(0), initialized_(false) {
 }
@@ -74,66 +62,41 @@ bool RockchipJpegDecoder::init(int width, int height) {
     }
     mpp_frame_set_buffer(frame_, frmBuf_);
 
-    /* NOTE: change output format before jpeg decoding */
-    MppFrameFormat format = MPP_FMT_YUV420P;
-    if (MPP_FRAME_FMT_IS_YUV(format) || MPP_FRAME_FMT_IS_RGB(format)) {
-        ret = mpi_->control(ctx_, MPP_DEC_SET_OUTPUT_FORMAT, &format);
-        if (ret != MPP_OK) {
-            std::cerr << "RockchipJpegDecoder: failed to set output format " << format << std::endl;
-            return false;
-        }
-    }
-
     initialized_ = true;
     return true;
 }
 
-void RockchipJpegDecoder::copyYuv420pToI420(const uint8_t* yuv420p, int stride,
-                                             uint8_t* i420Out,
-                                             int width, int height) {
-    if (0) 
-    {
-        RK_U32 i;
-        RK_U32 h_stride = stride;
-        RK_U32 v_stride = height;
-        const RK_U8 *base_y = yuv420p;
-        const RK_U8 *base_c = yuv420p + h_stride * v_stride;
-
-        FILE* fp = fopen("/tmp/debug_yuv.y", "wb");
-
-        //fwrite(yuv420p, 1, width * height * 3 / 2, fp);
-#if 1
-        for (i = 0; i < height; i++, base_y += h_stride) {
-            fwrite(base_y, 1, width, fp);
-        }
-        for (i = 0; i < height / 2; i++, base_c += h_stride / 2) {
-            fwrite(base_c, 1, width / 2, fp);
-        }
-        for (i = 0; i < height / 2; i++, base_c += h_stride / 2) {
-            fwrite(base_c, 1, width / 2, fp);
-        }
-#endif
-        std::cerr << "DEBUG: saved Y/U/V to /tmp/debug_yuv.y"
-                  << " stride=" << stride << " h_stride=" << h_stride << " v_stride=" << v_stride
-                  << " width=" << width << " height=" << height << std::endl;
-        fclose(fp);
-    }
-
-    const uint8_t* yPlane = yuv420p;
-    const uint8_t* uPlane = yuv420p + stride * verStride_;
-    const uint8_t* vPlane = uPlane + (stride * verStride_ / 4);
+void RockchipJpegDecoder::copyNv12ToI420(const uint8_t* nv12, int horStride, int verStride,
+                                          uint8_t* i420Out, int width, int height) {
+    const uint8_t* yPlane = nv12;
+    const uint8_t* uvPlane = nv12 + horStride * verStride;
 
     uint8_t* outY = i420Out;
-    uint8_t* outU = i420Out + width_ * height_;
-    uint8_t* outV = outU + (width_ * height_ / 4);
+    uint8_t* outU = i420Out + width * height;
+    uint8_t* outV = outU + (width * height / 4);
 
-    copy_plane(outY, width_, yPlane, stride, width_, height_);
+    if (horStride == width) {
+        memcpy(outY, yPlane, width * height);
+    } else {
+        for (int r = 0; r < height; ++r) {
+            memcpy(outY + r * horStride, yPlane + r * horStride, width);
+        }
+    }
 
-    int uvHeight = height_ / 2;
-    int uvStride = stride / 2;
+    int uvHeight = height / 2;
+    int uvStride = horStride;
 
-    copy_plane(outU, width_ / 2, uPlane, uvStride, width_ / 2, uvHeight);
-    copy_plane(outV, width_ / 2, vPlane, uvStride, width_ / 2, uvHeight);
+    const uint8_t* uvRow = uvPlane;
+
+    for (int row = 0; row < uvHeight; ++row) {
+        int outIndex = row * (width / 2);
+        for (int col = 0; col < width; col += 2) {
+            outU[outIndex] = uvRow[col];
+            outV[outIndex] = uvRow[col + 1];
+            outIndex++;
+        }
+        uvRow += uvStride;
+    }
 }
 
 bool RockchipJpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* i420Out) {
@@ -212,8 +175,8 @@ bool RockchipJpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, ui
     int verStride   = static_cast<int>(mpp_frame_get_ver_stride(frameRet));
     MppFrameFormat fmt = mpp_frame_get_fmt(frameRet);
 
-    if (fmt == MPP_FMT_YUV420P) {
-        copyYuv420pToI420(data, horStride, i420Out, frameWidth, frameHeight);
+    if (fmt == MPP_FMT_YUV420SP) {
+        copyNv12ToI420(data, horStride, verStride, i420Out, frameWidth, frameHeight);
     } else {
         std::cerr << "RockchipJpegDecoder: unexpected output format: " << fmt << ", expected MPP_FMT_YUV420P" << std::endl;
         return false;
