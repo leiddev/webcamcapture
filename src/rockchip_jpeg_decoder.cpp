@@ -1,6 +1,11 @@
 #ifdef __linux__
+#define USE_LIBYUV 1
 
 #include "rockchip_jpeg_decoder.h"
+
+#if USE_LIBYUV
+#include <libyuv.h>
+#endif
 
 #include <iostream>
 #include <cstring>
@@ -75,6 +80,16 @@ void RockchipJpegDecoder::copyNv12ToI420(const uint8_t* nv12, int horStride, int
     uint8_t* outU = i420Out + width * height;
     uint8_t* outV = outU + (width * height / 4);
 
+#if USE_LIBYUV
+    libyuv::NV12ToI420(
+        yPlane, horStride, 
+        uvPlane, horStride, 
+        outY, width, 
+        outU, width / 2, 
+        outV, width / 2, 
+        width, height
+    );
+#else
     if (horStride == width) {
         memcpy(outY, yPlane, width * height);
     } else {
@@ -97,6 +112,7 @@ void RockchipJpegDecoder::copyNv12ToI420(const uint8_t* nv12, int horStride, int
         }
         uvRow += uvStride;
     }
+#endif
 }
 
 bool RockchipJpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* i420Out) {
