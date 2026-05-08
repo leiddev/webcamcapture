@@ -32,9 +32,9 @@ private:
 
     MppCtx ctx_ = nullptr;
     MppApi* mpi_ = nullptr;
-    MppBufferGroup frm_grp_ = nullptr;
-    MppBufferGroup pkt_grp_ = nullptr;
-    MppFrameFormat format_ = MPP_FMT_YUV420P;
+    MppBufferGroup buffGrp_ = nullptr;
+    MppBuffer frmBuf_ = nullptr;
+    MppFrame frame_ = nullptr;
 
     int width_ = 0;
     int height_ = 0;

@@ -36,45 +36,52 @@ bool RockchipJpegDecoder::init(int width, int height) {
 
     ret = mpp_create(&ctx_, &mpi_);
     if (ret != MPP_OK) {
-        std::cerr << "mpp_create failed: " << ret << std::endl;
+        std::cerr << "RockchipJpegDecoder: mpp_create failed: " << ret << std::endl;
         return false;
     }
 
     ret = mpp_init(ctx_, MPP_CTX_DEC, MPP_VIDEO_CodingMJPEG);
     if (ret != MPP_OK) {
-        std::cerr << "mpp_init failed: " << ret << std::endl;
+        std::cerr << "RockchipJpegDecoder: mpp_init failed: " << ret << std::endl;
         return false;
     }
 
-    MppDecCfg cfg = nullptr;
-    mpp_dec_cfg_init(&cfg);
-    mpp_dec_cfg_set_u32(cfg, "base:out_fmt", format_);
-    ret = mpi_->control(ctx_, MPP_DEC_SET_CFG, cfg);
-    mpp_dec_cfg_deinit(cfg);
-
+    ret = mpp_buffer_group_get_internal(&buffGrp_, MPP_BUFFER_TYPE_ION);
     if (ret != MPP_OK) {
-        std::cerr << "MPP_DEC_SET_CFG failed: " << ret << std::endl;
+        std::cerr << "RockchipJpegDecoder: mpp_buffer_group_get_internal failed: " << ret << std::endl;
         return false;
     }
 
-    if (MPP_FRAME_FMT_IS_YUV(format_) || MPP_FRAME_FMT_IS_RGB(format_)) {
-        ret = mpi_->control(ctx_, MPP_DEC_SET_OUTPUT_FORMAT, &format_);
+    /*
+    * NOTE: For jpeg could have YUV420 and YUV422 the buffer should be
+    * larger for output. And the buffer dimension should align to 16.
+    * YUV420 buffer is 3/2 times of w*h.
+    * YUV422 buffer is 2 times of w*h.
+    * So create larger buffer with 2 times w*h.
+    */
+    size_t frameSize = horStride_ * verStride_ * 2;
+
+    ret = mpp_buffer_get(buffGrp_, &frmBuf_, frameSize);
+    if (ret != MPP_OK) {
+        std::cerr << "RockchipJpegDecoder: mpp_buffer_get frm failed: " << ret << std::endl;
+        return false;
+    }
+
+    ret = mpp_frame_init(&frame_);
+    if (ret != MPP_OK) {
+        std::cerr << "RockchipJpegDecoder: mpp_frame_init failed: " << ret << std::endl;
+        return false;
+    }
+    mpp_frame_set_buffer(frame_, frmBuf_);
+
+    /* NOTE: change output format before jpeg decoding */
+    MppFrameFormat format = MPP_FMT_YUV420P;
+    if (MPP_FRAME_FMT_IS_YUV(format) || MPP_FRAME_FMT_IS_RGB(format)) {
+        ret = mpi_->control(ctx_, MPP_DEC_SET_OUTPUT_FORMAT, &format);
         if (ret != MPP_OK) {
-            std::cerr << "Failed to set output format " << format_ << std::endl;
+            std::cerr << "RockchipJpegDecoder: failed to set output format " << format << std::endl;
             return false;
         }
-    }
-
-    ret = mpp_buffer_group_get_internal(&pkt_grp_, MPP_BUFFER_TYPE_ION);
-    if (ret != MPP_OK) {
-        std::cerr << "mpp_buffer_group_get_internal pkt failed: " << ret << std::endl;
-        return false;
-    }
-
-    ret = mpp_buffer_group_get_internal(&frm_grp_, MPP_BUFFER_TYPE_ION);
-    if (ret != MPP_OK) {
-        std::cerr << "mpp_buffer_group_get_internal frm failed: " << ret << std::endl;
-        return false;
     }
 
     initialized_ = true;
@@ -84,6 +91,34 @@ bool RockchipJpegDecoder::init(int width, int height) {
 void RockchipJpegDecoder::copyYuv420pToI420(const uint8_t* yuv420p, int stride,
                                              uint8_t* i420Out,
                                              int width, int height) {
+    if (0) 
+    {
+        RK_U32 i;
+        RK_U32 h_stride = stride;
+        RK_U32 v_stride = height;
+        const RK_U8 *base_y = yuv420p;
+        const RK_U8 *base_c = yuv420p + h_stride * v_stride;
+
+        FILE* fp = fopen("/tmp/debug_yuv.y", "wb");
+
+        //fwrite(yuv420p, 1, width * height * 3 / 2, fp);
+#if 1
+        for (i = 0; i < height; i++, base_y += h_stride) {
+            fwrite(base_y, 1, width, fp);
+        }
+        for (i = 0; i < height / 2; i++, base_c += h_stride / 2) {
+            fwrite(base_c, 1, width / 2, fp);
+        }
+        for (i = 0; i < height / 2; i++, base_c += h_stride / 2) {
+            fwrite(base_c, 1, width / 2, fp);
+        }
+#endif
+        std::cerr << "DEBUG: saved Y/U/V to /tmp/debug_yuv.y"
+                  << " stride=" << stride << " h_stride=" << h_stride << " v_stride=" << v_stride
+                  << " width=" << width << " height=" << height << std::endl;
+        fclose(fp);
+    }
+
     const uint8_t* yPlane = yuv420p;
     const uint8_t* uPlane = yuv420p + stride * verStride_;
     const uint8_t* vPlane = uPlane + (stride * verStride_ / 4);
@@ -94,7 +129,7 @@ void RockchipJpegDecoder::copyYuv420pToI420(const uint8_t* yuv420p, int stride,
 
     copy_plane(outY, width_, yPlane, stride, width_, height_);
 
-    int uvHeight = (height_ + 1) / 2;
+    int uvHeight = height_ / 2;
     int uvStride = stride / 2;
 
     copy_plane(outU, width_ / 2, uPlane, uvStride, width_ / 2, uvHeight);
@@ -111,139 +146,76 @@ bool RockchipJpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, ui
     }
 
     MPP_RET ret = MPP_OK;
-    MppTask task = nullptr;
-    MppBuffer pkt_buf = nullptr;
-    MppBuffer frm_buf = nullptr;
+    MppBuffer pktBuf = nullptr;
     MppPacket packet = nullptr;
-    MppFrame frame = nullptr;
     MppFrame frameRet = nullptr;
-    size_t frame_size = horStride_ * verStride_ * 2;
 
-    ret = mpp_buffer_get(pkt_grp_, &pkt_buf, jpegSize);
+    ret = mpp_buffer_get(buffGrp_, &pktBuf, jpegSize);
     if (ret != MPP_OK) {
-        std::cerr << "mpp_buffer_get pkt failed: " << ret << std::endl;
+        std::cerr << "RockchipJpegDecoder: mpp_buffer_get pkt failed: " << ret << std::endl;
         return false;
     }
 
-    memcpy(mpp_buffer_get_ptr(pkt_buf), jpegData, jpegSize);
+    memcpy(mpp_buffer_get_ptr(pktBuf), jpegData, jpegSize);
 
-    ret = mpp_packet_init_with_buffer(&packet, pkt_buf);
+    ret = mpp_packet_init_with_buffer(&packet, pktBuf);
     if (ret != MPP_OK) {
-        std::cerr << "mpp_packet_init_with_buffer failed: " << ret << std::endl;
-        mpp_buffer_put(pkt_buf);
+        std::cerr << "RockchipJpegDecoder: mpp_packet_init_with_buffer failed: " << ret << std::endl;
+        mpp_buffer_put(pktBuf);
         return false;
     }
-    mpp_packet_set_length(packet, jpegSize);
 
-    ret = mpp_buffer_get(frm_grp_, &frm_buf, frame_size);
-    if (ret != MPP_OK) {
-        std::cerr << "mpp_buffer_get frm failed: " << ret << std::endl;
+    /* use the MppFrame with prealloced buffer and do not release */
+    MppMeta meta = mpp_packet_get_meta(packet);
+    if (meta) {
+        mpp_meta_set_frame(meta, KEY_OUTPUT_FRAME, frame_);
+    }
+
+    ret = mpi_->decode_put_packet(ctx_, packet);
+    if (ret) {
+        std::cerr << "RockchipJpegDecoder: mpp decode put packet failed: " << ret << std::endl;
         mpp_packet_deinit(&packet);
-        mpp_buffer_put(pkt_buf);
+        mpp_buffer_put(pktBuf);
         return false;
     }
 
-    ret = mpp_frame_init(&frame);
-    if (ret != MPP_OK) {
-        std::cerr << "mpp_frame_init failed: " << ret << std::endl;
+    ret = mpi_->decode_get_frame(ctx_, &frameRet);
+    if (ret || !frameRet) {
+        std::cerr << "RockchipJpegDecoder: mpp decode get frame failed: " << ret << std::endl;
         mpp_packet_deinit(&packet);
-        mpp_buffer_put(pkt_buf);
-        mpp_buffer_put(frm_buf);
-        return false;
-    }
-    mpp_frame_set_width(frame, width_);
-    mpp_frame_set_height(frame, height_);
-    mpp_frame_set_hor_stride(frame, horStride_);
-    mpp_frame_set_ver_stride(frame, verStride_);
-    mpp_frame_set_fmt(frame, format_);
-    mpp_frame_set_buffer(frame, frm_buf);
-
-    ret = mpi_->poll(ctx_, MPP_PORT_INPUT, MPP_POLL_BLOCK);
-    if (ret != MPP_OK) {
-        std::cerr << "poll input failed: " << ret << std::endl;
-        mpp_frame_deinit(&frame);
-        mpp_packet_deinit(&packet);
-        mpp_buffer_put(pkt_buf);
-        mpp_buffer_put(frm_buf);
+        mpp_buffer_put(pktBuf);
         return false;
     }
 
-    ret = mpi_->dequeue(ctx_, MPP_PORT_INPUT, &task);
-    if (ret != MPP_OK || !task) {
-        std::cerr << "dequeue input failed: " << ret << std::endl;
-        mpp_frame_deinit(&frame);
-        mpp_packet_deinit(&packet);
-        mpp_buffer_put(pkt_buf);
-        mpp_buffer_put(frm_buf);
-        return false;
+    if (frameRet != frame_) {
+        std::cerr << "RockchipJpegDecoder: mismatch frame " << frameRet << " -> " << frame_ << std::endl;
     }
 
-    mpp_task_meta_set_packet(task, KEY_INPUT_PACKET, packet);
-    mpp_task_meta_set_frame(task, KEY_OUTPUT_FRAME, frame);
-
-    ret = mpi_->enqueue(ctx_, MPP_PORT_INPUT, task);
-    if (ret != MPP_OK) {
-        std::cerr << "enqueue input failed: " << ret << std::endl;
-        mpp_frame_deinit(&frame);
-        mpp_packet_deinit(&packet);
-        mpp_buffer_put(pkt_buf);
-        mpp_buffer_put(frm_buf);
-        return false;
-    }
-
-    ret = mpi_->poll(ctx_, MPP_PORT_OUTPUT, MPP_POLL_BLOCK);
-    if (ret != MPP_OK) {
-        std::cerr << "poll output failed: " << ret << std::endl;
-        mpp_frame_deinit(&frame);
-        mpp_packet_deinit(&packet);
-        mpp_buffer_put(pkt_buf);
-        mpp_buffer_put(frm_buf);
-        return false;
-    }
-
-    ret = mpi_->dequeue(ctx_, MPP_PORT_OUTPUT, &task);
-    if (ret != MPP_OK || !task) {
-        std::cerr << "dequeue output failed: " << ret << std::endl;
-        mpp_frame_deinit(&frame);
-        mpp_packet_deinit(&packet);
-        mpp_buffer_put(pkt_buf);
-        mpp_buffer_put(frm_buf);
-        return false;
-    }
-    
-    mpp_task_meta_get_frame(task, KEY_OUTPUT_FRAME, &frameRet);
-
-    ret = mpi_->enqueue(ctx_, MPP_PORT_OUTPUT, task);
-    if (ret != MPP_OK) {
-        std::cerr << "enqueue output failed: " << ret << std::endl;
-    }
-
-    mpp_frame_deinit(&frame);
     mpp_packet_deinit(&packet);
-    mpp_buffer_put(pkt_buf);
-    mpp_buffer_put(frm_buf);
+    mpp_buffer_put(pktBuf);
 
     MppBuffer buffer = mpp_frame_get_buffer(frameRet);
     if (!buffer) {
-        std::cerr << "mpp_frame_get_buffer returned null" << std::endl;
+        std::cerr << "RockchipJpegDecoder: mpp_frame_get_buffer returned null" << std::endl;
         return false;
     }
 
     uint8_t* data = reinterpret_cast<uint8_t*>(mpp_buffer_get_ptr(buffer));
     if (!data) {
-        std::cerr << "mpp_buffer_get_ptr returned null" << std::endl;
+        std::cerr << "RockchipJpegDecoder: mpp_buffer_get_ptr returned null" << std::endl;
         return false;
     }
 
     int frameWidth  = static_cast<int>(mpp_frame_get_width(frameRet));
     int frameHeight = static_cast<int>(mpp_frame_get_height(frameRet));
-    int stride      = static_cast<int>(mpp_frame_get_hor_stride(frameRet));
+    int horStride   = static_cast<int>(mpp_frame_get_hor_stride(frameRet));
+    int verStride   = static_cast<int>(mpp_frame_get_ver_stride(frameRet));
     MppFrameFormat fmt = mpp_frame_get_fmt(frameRet);
 
     if (fmt == MPP_FMT_YUV420P) {
-        copyYuv420pToI420(data, stride, i420Out, frameWidth, frameHeight);
+        copyYuv420pToI420(data, horStride, i420Out, frameWidth, frameHeight);
     } else {
-        std::cerr << "Unexpected output format: " << fmt << ", expected MPP_FMT_YUV420P" << std::endl;
+        std::cerr << "RockchipJpegDecoder: unexpected output format: " << fmt << ", expected MPP_FMT_YUV420P" << std::endl;
         return false;
     }
     
@@ -251,11 +223,17 @@ bool RockchipJpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, ui
 }
 
 void RockchipJpegDecoder::close() {
-    if (pkt_grp_) {
-        mpp_buffer_group_put(pkt_grp_);
+    if (frame_) {
+        mpp_frame_deinit(&frame_);
+        frame_ = nullptr;
     }
-    if (frm_grp_) {
-        mpp_buffer_group_put(frm_grp_);
+    if (frmBuf_) {
+        mpp_buffer_put(frmBuf_);
+        frmBuf_ = nullptr;
+    }
+    if (buffGrp_) {
+        mpp_buffer_group_put(buffGrp_);
+        buffGrp_ = nullptr;
     }
     if (ctx_) {
         mpi_->reset(ctx_);
