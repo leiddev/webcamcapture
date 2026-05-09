@@ -117,6 +117,7 @@ Common options:
 - `--fps <fps>` - Frame rate (default: 30)
 - `--bitrate <bps>` - Video bitrate (default: 2000000, ~2 Mbps)
 - `--encoder <enc>` - Encoder type: `x264` (cross-platform, default) or `rockchip` (Linux, hardware-accelerated)
+- `--decoder <dec>` - JPEG decoder type: `libyuv` (cross-platform, default) or `rockchip` (Linux, hardware-accelerated)
 - `--no-osd` - **Disable OSD overlay** (default: enabled)
 - `--detect` - **Enable face detection** with bounding box overlay (default: disabled)
 - `--audio` - **Enable audio capture** (default: disabled)
@@ -162,6 +163,9 @@ webcam_capture --audio --audio-sample-rate 16000 --audio-channels 2 --audio-bitr
 
 # RTSP mode with Rockchip hardware encoder (Linux/Rockchip boards only)
 webcam_capture --rtsp --encoder rockchip
+
+# RTSP mode with Rockchip hardware encoder and decoder (Linux/Rockchip boards only)
+webcam_capture --rtsp --encoder rockchip --decoder rockchip
 
 # RTSP mode with Rockchip hardware encoder and MP4 recording
 webcam_capture --rtsp --encoder rockchip --record output
