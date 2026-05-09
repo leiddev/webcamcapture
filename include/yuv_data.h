@@ -9,30 +9,54 @@
 
 struct YuvData {
     std::vector<uint8_t> data;
-    int64_t timestampUs;  // capture timestamp in microseconds
+    int64_t timestampUs = 0;  // capture timestamp in microseconds
+    int width = 0;
+    int height = 0;
+    uint8_t *yPlane = nullptr;
+    uint8_t *uPlane = nullptr;
+    uint8_t *vPlane = nullptr;
 
     YuvData() : timestampUs(0) {}
 
     // Construct from raw buffer (allocates and copies data)
-    YuvData(const uint8_t* new_data, size_t size, int64_t timestamp)
-        : timestampUs(timestamp) {
+    YuvData(const uint8_t* new_data, size_t size, int64_t timestamp, int width = 0, int height = 0)
+        : timestampUs(timestamp), width(width), height(height) {
         if (size > 0 && new_data != nullptr) {
             data.assign(new_data, new_data + size);
+            yPlane = data.data();
+            uPlane = yPlane + width * height;
+            vPlane = uPlane + width * height / 4;
         }
     }
 
     // Construct with move semantics for data
-    YuvData(std::vector<uint8_t> new_data, int64_t timestamp)
-        : data(std::move(new_data)), timestampUs(timestamp) {}
+    YuvData(std::vector<uint8_t> new_data, int64_t timestamp, int width = 0, int height = 0)
+        : data(std::move(new_data)), timestampUs(timestamp), width(width), height(height) {
+        yPlane = data.data();
+        uPlane = yPlane + width * height;
+        vPlane = uPlane + width * height / 4;
+    }
 
     // Copy constructor - deep copy
     YuvData(const YuvData& other)
-        : data(other.data), timestampUs(other.timestampUs) {}
+        : data(other.data), timestampUs(other.timestampUs), width(other.width), height(other.height) {
+        yPlane = data.data();
+        uPlane = yPlane + width * height;
+        vPlane = uPlane + width * height / 4;
+    }
 
     // Move constructor
     YuvData(YuvData&& other) noexcept
-        : data(std::move(other.data)), timestampUs(other.timestampUs) {
+        : data(std::move(other.data)), timestampUs(other.timestampUs), width(other.width), height(other.height) {
         other.timestampUs = 0;
+        other.width = 0;
+        other.height = 0;
+        yPlane = data.data();
+        other.yPlane = nullptr;
+        uPlane = yPlane + width * height;
+        other.uPlane = nullptr;
+        vPlane = uPlane + width * height / 4;
+        other.vPlane = nullptr;
     }
 
     // Copy assignment operator
@@ -40,6 +64,11 @@ struct YuvData {
         if (this != &other) {
             data = other.data;
             timestampUs = other.timestampUs;
+            width = other.width;
+            height = other.height;
+            yPlane = data.data();
+            uPlane = yPlane + width * height;
+            vPlane = uPlane + width * height / 4;
         }
         return *this;
     }
@@ -50,6 +79,16 @@ struct YuvData {
             data = std::move(other.data);
             timestampUs = other.timestampUs;
             other.timestampUs = 0;
+            width = other.width;
+            other.width = 0;
+            height = other.height;
+            other.height = 0;
+            yPlane = data.data();
+            other.yPlane = nullptr;
+            uPlane = yPlane + width * height;
+            other.uPlane = nullptr;
+            vPlane = uPlane + width * height / 4;
+            other.vPlane = nullptr;
         }
         return *this;
     }
@@ -68,6 +107,9 @@ struct YuvData {
         data.clear();
         data.shrink_to_fit();
         timestampUs = 0;
+        yPlane = nullptr;
+        uPlane = nullptr;
+        vPlane = nullptr;
     }
 
     // data_ptr: Get pointer to underlying data buffer

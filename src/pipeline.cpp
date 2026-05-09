@@ -362,7 +362,6 @@ void VideoPipeline::convertLoop() {
     std::cout << "Convert thread started" << std::endl;
 
     size_t outSize = config_.width * config_.height * 3 / 2;  // YUV420P
-    std::vector<uint8_t> outData(outSize);
     bool success = false;
 
     while (running_) {
@@ -372,21 +371,22 @@ void VideoPipeline::convertLoop() {
             continue;
         }
 
+        YuvData yuvData(std::vector<uint8_t>(outSize), frame.timestampUs, config_.width, config_.height);
+
         if (frame.isJpeg) {
-            success = jpegDecoder_->toYUV420P(frame.data, frame.size, outData.data());
+            success = jpegDecoder_->toYUV420P(frame.data, frame.size, yuvData.data_ptr());
         } else {
             if (config_.width * config_.height * 3 > frame.size) {
                 std::cout << "Error RGB24 frame size: " << frame.size << std::endl;
                 continue;
             }
-            success = rgbConverter_->toYUV420P(frame.data, outData.data());
+            success = rgbConverter_->toYUV420P(frame.data, yuvData.data_ptr());
         }
 
         if (!success) {
             continue;
         }
-
-        YuvData yuvData(outData.data(), outData.size(), frame.timestampUs);
+        
         convertQueue_.tryPush(std::move(yuvData));
         fpsCounters_[StageIdx::Convert]++;
     }
