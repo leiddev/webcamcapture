@@ -54,10 +54,12 @@ bool RgaScaleConverter::init(int srcWidth, int srcHeight, float scaleFactor) {
     return ret;
 }
 
-bool RgaScaleConverter::convert(const uint8_t* dataIn, ScaledPic& out) {
+bool RgaScaleConverter::convert(const uint8_t* srcY, const uint8_t* srcU, const uint8_t* srcV, ScaledPic& out) {
 
     // Copy the source image to the source buffer.
-    memcpy(srcBuf_.data(), dataIn, srcBuf_.size());
+    memcpy(srcBuf_.data(), srcY, srcW_ * srcH_);
+    memcpy(static_cast<uint8_t*>(srcBuf_.data()) + srcW_ * srcH_, srcU, srcW_ * srcH_ / 4);
+    memcpy(static_cast<uint8_t*>(srcBuf_.data()) + srcW_ * srcH_ * 5 / 4, srcV, srcW_ * srcH_ / 4);
 
     im_rect srcRect = { 0, 0, srcW_, srcH_ };
     im_rect dstRect = { 0, 0, dstW_, dstH_ };

@@ -31,7 +31,7 @@ public:
     virtual bool init(int srcWidth, int srcHeight,
                       int dstWidth, int dstHeight) = 0;
     virtual bool init(int srcWidth, int srcHeight, float scaleFactor) = 0;
-    virtual bool convert(const uint8_t* dataIn, ScaledPic& out) = 0;
+    virtual bool convert(const uint8_t* srcY, const uint8_t* srcU, const uint8_t* srcV, ScaledPic& out) = 0;
     virtual std::string getName() const = 0;
     virtual bool isAvailable() const = 0;
 protected:
@@ -44,7 +44,7 @@ public:
     bool init(int srcWidth, int srcHeight,
               int dstWidth, int dstHeight) override;
     bool init(int srcWidth, int srcHeight, float scaleFactor);
-    bool convert(const uint8_t* dataIn, ScaledPic& out) override;
+    bool convert(const uint8_t* srcY, const uint8_t* srcU, const uint8_t* srcV, ScaledPic& out) override;
     std::string getName() const override { return "libyuv"; }
     bool isAvailable() const override { return true; }
 
@@ -60,7 +60,7 @@ public:
     bool init(int srcWidth, int srcHeight,
               int dstWidth, int dstHeight) override;
     bool init(int srcWidth, int srcHeight, float scaleFactor);
-    bool convert(const uint8_t* dataIn, ScaledPic& out) override;
+    bool convert(const uint8_t* srcY, const uint8_t* srcU, const uint8_t* srcV, ScaledPic& out) override;
     std::string getName() const override { return "RGA"; }
     bool isAvailable() const override;
 
@@ -78,7 +78,7 @@ class RgaScaleConverter : public ScaleConverter {
 public:
     bool init(int, int, int, int) override { return false; }
     bool init(int, int, float) override { return false; }
-    bool convert(const uint8_t* dataIn, ScaledPic&) override { return false; }
+    bool convert(const uint8_t* srcY, const uint8_t* srcU, const uint8_t* srcV, ScaledPic&) override { return false; }
     std::string getName() const override { return "RGA"; }
     bool isAvailable() const override { return false; }
 };

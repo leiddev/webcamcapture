@@ -409,7 +409,7 @@ void VideoPipeline::detectLoop() {
         }
 
         if (++frameCount % detectInterval == 0) {
-            if (!scaleConverter_->convert(yuvData.data_ptr(), scaledPic)) {
+            if (!scaleConverter_->convert(yuvData.yPlane, yuvData.uPlane, yuvData.vPlane, scaledPic)) {
                 std::cerr << "Scale conversion failed, skipping frame" << std::endl;
             } else {
                 faces = faceDetector_->detect(scaledPic.data, scaledPic.width, scaledPic.height, scaledPic.stride);

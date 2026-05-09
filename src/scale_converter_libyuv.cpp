@@ -26,13 +26,7 @@ bool LibyuvScaleConverter::init(int srcWidth, int srcHeight, float scaleFactor) 
     return ret;
 }
 
-bool LibyuvScaleConverter::convert(const uint8_t* dataIn, ScaledPic& out) {
-    const int srcYSize = srcW_ * srcH_;
-    const int srcUSize = srcYSize / 4;
-    const uint8_t* srcY = dataIn;
-    const uint8_t* srcU = dataIn + srcYSize;
-    const uint8_t* srcV = dataIn + srcYSize + srcUSize;
-    
+bool LibyuvScaleConverter::convert(const uint8_t* srcY, const uint8_t* srcU, const uint8_t* srcV, ScaledPic& out) {
     const int dstYSize = dstW_ * dstH_;
     const int dstUSize = dstYSize / 4;
     uint8_t* sY = scaledBuf_.data();
