@@ -209,6 +209,11 @@ bool VideoFileManager::init(const std::string& filename, int width, int height, 
         return false;
     }
 
+    // Loop overwrite mode: check if old files need to be deleted
+    if (config_.loop.enabled) {
+        deleteOldFiles();
+    }
+
     // Create first file
     if (!createNewFile()) {
         return false;
@@ -317,6 +322,11 @@ int VideoFileManager::writeVideoFrame(const EncodedFrame& frame) {
         return -1;
     }
 
+    // Loop overwrite mode: check if old files need to be deleted
+    if (config_.loop.enabled) {
+        deleteOldFiles();
+    }
+
     // Check if split is needed
     bool needSplit = shouldSplitByTime() || shouldSplitBySize();
 
@@ -388,6 +398,11 @@ int VideoFileManager::writeAudioFrame(const EncodedFrame& frame) {
             return -1;
         }
 
+        // Loop overwrite mode: check if old files need to be deleted
+        if (config_.loop.enabled) {
+            deleteOldFiles();
+        }
+
         // Check if split is needed
         bool needSplit = shouldSplitByTime() || shouldSplitBySize();
 
@@ -430,6 +445,15 @@ bool VideoFileManager::shouldSplitBySize() const {
     return currentFileSize_ >= maxSizeBytes;
 }
 
+bool VideoFileManager::deleteOldFiles() const {
+    while (shouldDeleteOldFiles()) {
+        if (!deleteOldestFile()) {
+            return false;
+        }
+    }
+    return true;
+}
+
 bool VideoFileManager::shouldDeleteOldFiles() const {
     if (!config_.loop.enabled) {
         return false;
@@ -445,7 +469,7 @@ bool VideoFileManager::shouldDeleteOldFiles() const {
     return static_cast<int>(files.size()) >= config_.loop.maxTotalFiles;
 }
 
-bool VideoFileManager::deleteOldestFile() {
+bool VideoFileManager::deleteOldestFile() const {
     std::vector<std::pair<std::string, std::time_t>> files;
     listRecordFiles(files);
 

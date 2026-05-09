@@ -64,8 +64,9 @@ private:
     void closeCurrentFile();
     bool shouldSplitByTime() const;
     bool shouldSplitBySize() const;
+    bool deleteOldFiles() const;
     bool shouldDeleteOldFiles() const;
-    bool deleteOldestFile();
+    bool deleteOldestFile() const;
     bool checkDiskSpace() const;
     bool ensureDiskSpace();
     int64_t getAvailableSpaceMB() const;
