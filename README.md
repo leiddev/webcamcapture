@@ -203,10 +203,19 @@ Webcam Capture (V4L2 / DirectShow / VFW / TestPattern)
 FrameQueue
     ↓
 YUV Converter
+    ├─ JpegDecoder (JPEG to YUV420P)
+    |      ├─ LibyuvJpegDecoder     (libyuv, cross-platform)
+    |      └─ RockchipJpegDecoder   (Rockchip MPP, Linux/Rockchip boards)
+    └─ RgbConverter (BGR888 to YUV420P)
+    |      ├─ LibyuvRgbConverter    (libyuv, cross-platform)
+    |      └─ RgaRgbConverter       (Rockchip RGA, Linux/Rockchip boards)
     ↓
 FrameQueue
     ↓
 Detector (optional)
+    ├─ ScaleConverter (YUV420P to BGR888)
+    |      ├─ LibyuvScaleConverter  (libyuv, cross-platform)
+    |      └─ RgaScaleConverter     (Rockchip RGA, Linux/Rockchip boards)
     ↓
 FrameQueue
     ↓
