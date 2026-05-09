@@ -58,7 +58,7 @@ bool RgaRgbConverter::toYUV420P(const uint8_t* rgb24, uint8_t* yPlane, uint8_t* 
 
     memcpy(yPlane, dstBuf_.data(), width_ * height_);
     memcpy(uPlane, static_cast<uint8_t*>(dstBuf_.data()) + width_ * height_, width_ * height_ / 4);
-    memcpy(uPlane, static_cast<uint8_t*>(dstBuf_.data()) + width_ * height_ * 5 / 4, width_ * height_ / 4);
+    memcpy(vPlane, static_cast<uint8_t*>(dstBuf_.data()) + width_ * height_ * 5 / 4, width_ * height_ / 4);
 
     return true;
 }
