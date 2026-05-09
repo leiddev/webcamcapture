@@ -511,7 +511,7 @@ void VideoPipeline::encodeLoop() {
             }
         }
 
-        auto nal = encoder_->encode(yuvData.data_ptr(), yuvData.timestampUs);
+        auto nal = encoder_->encode(yuvData.yPlane, yuvData.uPlane, yuvData.vPlane, yuvData.timestampUs);
 
         // Drop the oldest NAL only when the queue is critically full (> 25/30).
         // A small backlog is normal; only discard under sustained back-pressure.

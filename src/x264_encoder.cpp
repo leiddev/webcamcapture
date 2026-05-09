@@ -124,27 +124,27 @@ bool X264Encoder::extractSPS_PPS(x264_nal_t* nals, int nalCount) {
     return !sps_.empty() && !pps_.empty();
 }
 
-EncodedFrame X264Encoder::encode(const uint8_t* i420Data, int64_t timestampUs) {
+EncodedFrame X264Encoder::encode(const uint8_t* yPlane, const uint8_t* uPlane, const uint8_t* vPlane, int64_t timestampUs) {
     EncodedFrame frame;
 
-    if (!initialized_ || !encoder_ || !i420Data) {
+    if (!initialized_ || !encoder_ || !yPlane || !uPlane || !vPlane) {
         return frame;
     }
 
 #ifdef USE_ZERO_COPY
     // Y plane
-    picIn_.img.plane[0] = const_cast<uint8_t*>(i420Data);
+    picIn_.img.plane[0] = const_cast<uint8_t*>(yPlane);
     // U plane (I420: plane 1)
-    picIn_.img.plane[1] = const_cast<uint8_t*>(i420Data + width_ * height_);
+    picIn_.img.plane[1] = const_cast<uint8_t*>(uPlane);
     // V plane (I420: plane 2)
-    picIn_.img.plane[2] = const_cast<uint8_t*>(i420Data + width_ * height_ * 5 / 4);
+    picIn_.img.plane[2] = const_cast<uint8_t*>(vPlane);
 #else
     // Y plane
-    memcpy(picIn_.img.plane[0], i420Data, width_ * height_);
+    memcpy(picIn_.img.plane[0], yPlane, width_ * height_);
     // U plane (I420: plane 1)
-    memcpy(picIn_.img.plane[1], i420Data + width_ * height_, width_ * height_ / 4);
+    memcpy(picIn_.img.plane[1], uPlane, width_ * height_ / 4);
     // V plane (I420: plane 2)
-    memcpy(picIn_.img.plane[2], i420Data + width_ * height_ * 5 / 4, width_ * height_ / 4);
+    memcpy(picIn_.img.plane[2], vPlane, width_ * height_ / 4);
 #endif
 
     picIn_.img.i_stride[0] = width_;

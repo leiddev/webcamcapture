@@ -168,9 +168,9 @@ void RockchipEncoder::close() {
     initialized_ = false;
 }
 
-EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data, int64_t timestampUs) {
+EncodedFrame RockchipEncoder::encode(const uint8_t* yPlane, const uint8_t* uPlane, const uint8_t* vPlane, int64_t timestampUs) {
     EncodedFrame frame;
-    if (!initialized_ || !i420Data) {
+    if (!initialized_ || !yPlane || !uPlane || !vPlane) {
         return frame;
     }
 
@@ -185,7 +185,7 @@ EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data, int64_t timestampU
     const size_t cSize    = cStride * alignedH / 2;    // Single chroma plane total size (with vertical padding)
 
     // Y plane
-    const uint8_t* srcY = i420Data;
+    const uint8_t* srcY = yPlane;
     if (static_cast<size_t>(width_) == yStride) {
         memcpy(buf, srcY, static_cast<size_t>(width_) * static_cast<size_t>(height_));
     } else {
@@ -200,7 +200,7 @@ EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data, int64_t timestampU
     }
 
     // U plane
-    const uint8_t* srcU = i420Data + static_cast<size_t>(width_) * static_cast<size_t>(height_);
+    const uint8_t* srcU = uPlane;
     if (static_cast<size_t>(width_) == yStride) {
         memcpy(buf + ySize, srcU, static_cast<size_t>(width_) * static_cast<size_t>(height_) / 4);
     } else {
@@ -217,7 +217,7 @@ EncodedFrame RockchipEncoder::encode(const uint8_t* i420Data, int64_t timestampU
     }
 
     // V plane
-    const uint8_t* srcV = i420Data + static_cast<size_t>(width_) * static_cast<size_t>(height_) * 5 / 4;
+    const uint8_t* srcV = vPlane;
     if (static_cast<size_t>(width_) == yStride) {
         memcpy(buf + ySize + cSize, srcV, static_cast<size_t>(width_) * static_cast<size_t>(height_) / 4);
     } else {
