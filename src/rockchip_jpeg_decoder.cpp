@@ -72,13 +72,10 @@ bool RockchipJpegDecoder::init(int width, int height) {
 }
 
 void RockchipJpegDecoder::copyNv12ToI420(const uint8_t* nv12, int horStride, int verStride,
-                                          uint8_t* i420Out, int width, int height) {
+                                         uint8_t* outY, uint8_t* outU, uint8_t* outV,
+                                         int width, int height) {
     const uint8_t* yPlane = nv12;
     const uint8_t* uvPlane = nv12 + horStride * verStride;
-
-    uint8_t* outY = i420Out;
-    uint8_t* outU = i420Out + width * height;
-    uint8_t* outV = outU + (width * height / 4);
 
 #if USE_LIBYUV
     libyuv::NV12ToI420(
@@ -115,8 +112,8 @@ void RockchipJpegDecoder::copyNv12ToI420(const uint8_t* nv12, int horStride, int
 #endif
 }
 
-bool RockchipJpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* i420Out) {
-    if (!initialized_ || !jpegData || jpegSize == 0 || !i420Out) {
+bool RockchipJpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* yPlane, uint8_t* uPlane, uint8_t* vPlane) {
+    if (!initialized_ || !jpegData || jpegSize == 0 || !yPlane || !uPlane || !vPlane) {
         return false;
     }
 
@@ -192,7 +189,7 @@ bool RockchipJpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, ui
     MppFrameFormat fmt = mpp_frame_get_fmt(frameRet);
 
     if (fmt == MPP_FMT_YUV420SP) {
-        copyNv12ToI420(data, horStride, verStride, i420Out, frameWidth, frameHeight);
+        copyNv12ToI420(data, horStride, verStride, yPlane, uPlane, vPlane, frameWidth, frameHeight);
     } else {
         std::cerr << "RockchipJpegDecoder: unexpected output format: " << fmt << ", expected MPP_FMT_YUV420P" << std::endl;
         return false;

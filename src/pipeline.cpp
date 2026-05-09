@@ -374,13 +374,13 @@ void VideoPipeline::convertLoop() {
         YuvData yuvData(std::vector<uint8_t>(outSize), frame.timestampUs, config_.width, config_.height);
 
         if (frame.isJpeg) {
-            success = jpegDecoder_->toYUV420P(frame.data, frame.size, yuvData.data_ptr());
+            success = jpegDecoder_->toYUV420P(frame.data, frame.size, yuvData.yPlane, yuvData.uPlane, yuvData.vPlane);
         } else {
             if (config_.width * config_.height * 3 > frame.size) {
                 std::cout << "Error RGB24 frame size: " << frame.size << std::endl;
                 continue;
             }
-            success = rgbConverter_->toYUV420P(frame.data, yuvData.data_ptr());
+            success = rgbConverter_->toYUV420P(frame.data, yuvData.yPlane, yuvData.uPlane, yuvData.vPlane);
         }
 
         if (!success) {

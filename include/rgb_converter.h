@@ -20,7 +20,7 @@ class RgbConverter {
 public:
     virtual ~RgbConverter() = default;
     virtual bool init(int width, int height) = 0;
-    virtual bool toYUV420P(const uint8_t* rgb24, uint8_t* i420Out) = 0;
+    virtual bool toYUV420P(const uint8_t* rgb24, uint8_t* yPlane, uint8_t* uPlane, uint8_t* vPlane) = 0;
     virtual std::string getName() const = 0;
     virtual bool isAvailable() const = 0;
 };
@@ -28,7 +28,7 @@ public:
 class LibyuvRgbConverter : public RgbConverter {
 public:
     bool init(int width, int height) override;
-    bool toYUV420P(const uint8_t* rgb24, uint8_t* i420Out) override;
+    bool toYUV420P(const uint8_t* rgb24, uint8_t* yPlane, uint8_t* uPlane, uint8_t* vPlane) override;
     std::string getName() const override { return "libyuv"; }
     bool isAvailable() const override { return true; }
 
@@ -42,7 +42,7 @@ class RgaRgbConverter : public RgbConverter {
 public:
     ~RgaRgbConverter() override;
     bool init(int width, int height) override;
-    bool toYUV420P(const uint8_t* rgb24, uint8_t* i420Out) override;
+    bool toYUV420P(const uint8_t* rgb24, uint8_t* yPlane, uint8_t* uPlane, uint8_t* vPlane) override;
     std::string getName() const override { return "RGA"; }
     bool isAvailable() const override;
 
@@ -61,7 +61,7 @@ private:
 class RgaRgbConverter : public RgbConverter {
 public:
     bool init(int, int) override { return false; }
-    bool toYUV420P(const uint8_t*, uint8_t*) override { return false; }
+    bool toYUV420P(const uint8_t*, uint8_t*, uint8_t*, uint8_t*) override { return false; }
     std::string getName() const override { return "RGA"; }
     bool isAvailable() const override { return false; }
 };

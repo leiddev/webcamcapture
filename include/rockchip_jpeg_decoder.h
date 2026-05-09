@@ -22,13 +22,14 @@ public:
     bool init(int width, int height) override;
     int getWidth() const override { return width_; }
     int getHeight() const override { return height_; }
-    bool toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* i420Out) override;
+    bool toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* yPlane, uint8_t* uPlane, uint8_t* vPlane) override;
 
     void close();
 
 private:
     static void copyNv12ToI420(const uint8_t* nv12, int horStride, int verStride,
-                        uint8_t* i420Out, int width, int height);
+                               uint8_t* outY, uint8_t* outU, uint8_t* outV,
+                               int width, int height);
     MppCtx ctx_ = nullptr;
     MppApi* mpi_ = nullptr;
     MppBufferGroup buffGrp_ = nullptr;

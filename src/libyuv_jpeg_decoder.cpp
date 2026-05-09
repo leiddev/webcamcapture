@@ -18,14 +18,10 @@ bool LibyuvJpegDecoder::init(int width, int height) {
     return true;
 }
 
-bool LibyuvJpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* i420Out) {
-    if (!jpegData || jpegSize == 0 || !i420Out) {
+bool LibyuvJpegDecoder::toYUV420P(const uint8_t* jpegData, size_t jpegSize, uint8_t* yPlane, uint8_t* uPlane, uint8_t* vPlane) {
+    if (!jpegData || jpegSize == 0 || !yPlane || !uPlane || !vPlane) {
         return false;
     }
-
-    uint8_t* yPlane = i420Out;
-    uint8_t* uPlane = i420Out + width_ * height_;
-    uint8_t* vPlane = uPlane + (width_ * height_ / 4);
 
     int result = libyuv::MJPGToI420(
         jpegData, jpegSize,

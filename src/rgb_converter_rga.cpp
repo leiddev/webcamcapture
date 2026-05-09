@@ -36,8 +36,8 @@ bool RgaRgbConverter::init(int width, int height) {
     return true;
 }
 
-bool RgaRgbConverter::toYUV420P(const uint8_t* rgb24, uint8_t* i420Out) {
-    if (!rgb24 || !i420Out)
+bool RgaRgbConverter::toYUV420P(const uint8_t* rgb24, uint8_t* yPlane, uint8_t* uPlane, uint8_t* vPlane) {
+    if (!rgb24 || !yPlane || !uPlane || !vPlane)
         return false;
 
     // Copy RGB24 input into the pre-allocated source buffer.
@@ -56,7 +56,10 @@ bool RgaRgbConverter::toYUV420P(const uint8_t* rgb24, uint8_t* i420Out) {
         return false;
     }
 
-    memcpy(i420Out, dstBuf_.data(), dstBuf_.size());
+    memcpy(yPlane, dstBuf_.data(), width_ * height_);
+    memcpy(uPlane, static_cast<uint8_t*>(dstBuf_.data()) + width_ * height_, width_ * height_ / 4);
+    memcpy(uPlane, static_cast<uint8_t*>(dstBuf_.data()) + width_ * height_ * 5 / 4, width_ * height_ / 4);
+
     return true;
 }
 
