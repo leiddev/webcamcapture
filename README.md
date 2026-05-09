@@ -1,6 +1,6 @@
 # Webcam Capture Program
 
-A cross-platform webcam capture application with real-time video processing pipeline, RTSP streaming support, and CNN-based face detection.
+A cross-platform webcam capture application featuring real-time video/audio processing pipeline, RTSP streaming, MP4/MPEG-TS/AAC recording, and CNN-based face detection — with Rockchip MPP/RGA hardware acceleration on Rockchip platforms for high-efficiency H.264 encoding, JPEG decoding, and 2D image operations.
 
 ## Features
 
