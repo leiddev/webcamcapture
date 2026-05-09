@@ -67,7 +67,7 @@ public:
     void clearLines();
 
     void render();
-    void overlayToI420(uint8_t* yuvData, int width, int height);
+    void overlayToI420(uint8_t* yPlane, uint8_t* uPlane, uint8_t* vPlane, int width, int height);
 
     static std::string getDefaultFontPath();
 

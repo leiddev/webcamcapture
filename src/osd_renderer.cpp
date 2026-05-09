@@ -402,8 +402,8 @@ void OsdRenderer::renderTextToAlpha() {
     renderHeight_ = globalMaxY - globalMinY;
 }
 
-void OsdRenderer::overlayToI420(uint8_t* yuvData, int width, int height) {
-    if (!initialized_ || (textItems_.empty() && lineItems_.empty()) || !yuvData) {
+void OsdRenderer::overlayToI420(uint8_t* yPlane, uint8_t* uPlane, uint8_t* vPlane, int width, int height) {
+    if (!initialized_ || (textItems_.empty() && lineItems_.empty()) || !yPlane || !uPlane || !vPlane) {
         return;
     }
 
@@ -447,7 +447,7 @@ void OsdRenderer::overlayToI420(uint8_t* yuvData, int width, int height) {
 
                     if (frameX >= 0 && frameX < width && frameY >= 0 && frameY < height) {
                         int yIdx = frameY * width + frameX;
-                        sumY += yuvData[yIdx];
+                        sumY += yPlane[yIdx];
                         ++count;
                     }
                 }
@@ -488,13 +488,13 @@ void OsdRenderer::overlayToI420(uint8_t* yuvData, int width, int height) {
 
                     if (frameX >= 0 && frameX < width && frameY >= 0 && frameY < height) {
                         int yIdx = frameY * width + frameX;
-                        yuvData[yIdx] = Y;
+                        yPlane[yIdx] = Y;
 
                         if ((frameX % 2 == 0) && (frameY % 2 == 0)) {
                             int uvWidth = width / 2;
-                            int uvIdx = width * height + (frameY / 2) * uvWidth + (frameX / 2);
-                            yuvData[uvIdx] = U;
-                            yuvData[width * height / 4 + uvIdx] = V;
+                            int uvIdx = (frameY / 2) * uvWidth + (frameX / 2);
+                            uPlane[uvIdx] = U;
+                            vPlane[uvIdx] = V;
                         }
                     }
                 }
@@ -527,13 +527,13 @@ void OsdRenderer::overlayToI420(uint8_t* yuvData, int width, int height) {
 
                     if (frameX >= 0 && frameX < width && frameY >= 0 && frameY < height) {
                         int yIdx = frameY * width + frameX;
-                        yuvData[yIdx] = Y;
+                        yPlane[yIdx] = Y;
 
                         if ((frameX % 2 == 0) && (frameY % 2 == 0)) {
                             int uvWidth = width / 2;
-                            int uvIdx = width * height + (frameY / 2) * uvWidth + (frameX / 2);
-                            yuvData[uvIdx] = U;
-                            yuvData[width * height / 4 + uvIdx] = V;
+                            int uvIdx = (frameY / 2) * uvWidth + (frameX / 2);
+                            uPlane[uvIdx] = U;
+                            vPlane[uvIdx] = V;
                         }
                     }
                 }

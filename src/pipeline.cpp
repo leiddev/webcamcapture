@@ -482,7 +482,7 @@ void VideoPipeline::osdLoop() {
         }
 
         if (needRender) osdRenderer_->render();
-        osdRenderer_->overlayToI420(yuvData.data_ptr(), config_.width, config_.height);
+        osdRenderer_->overlayToI420(yuvData.yPlane, yuvData.uPlane, yuvData.vPlane, config_.width, config_.height);
 
         osdQueue_.tryPush(std::move(yuvData));
         fpsCounters_[StageIdx::Osd]++;
