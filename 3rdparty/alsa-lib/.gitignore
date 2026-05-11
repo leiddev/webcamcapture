@@ -1,0 +1,6 @@
+# Autotools artifacts
+autom4te.cache/
+*.in~
+#aclocal.m4
+#configure
+#**/Makefile.in
