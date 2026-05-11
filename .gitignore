@@ -17,7 +17,6 @@
 # CMake
 CMakeCache.txt
 cmake_install.cmake
-Makefile
 CMakeFiles/
 CTestTestfile.cmake
 cmake_build/
