@@ -45,11 +45,14 @@ All third-party dependencies are integrated in `3rdparty/` and built automatical
 ### Windows
 
 ```bash
-mkdir build
-cd build
-cmake .. -G "Visual Studio 17 2022" -A x64
-cmake --build . --config Release
+# Simplified (uses default generator, builds Debug by default)
+mkdir build && cd build && cmake .. && cmake --build .
+
+# Explicit (recommended for reproducible builds)
+mkdir build && cd build && cmake .. -G "Visual Studio 17 2022" -A x64 && cmake --build . --config Release
 ```
+
+默认使用 Visual Studio 64-bit generator，编译 Debug 版本。如需编译 Release 版本，请加 `--config Release`。
 
 ### Linux
 
