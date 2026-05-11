@@ -429,15 +429,21 @@ if(LIVE555_BUILD_EXAMPLES)
        vobStreamer
    )
    
+   if(CMAKE_GENERATOR MATCHES "Visual Studio")
+      set(CONFIG_SUBDIR "$<CONFIG>")
+   else()
+      set(CONFIG_SUBDIR "")
+   endif()
+
    set(bin_files)
    foreach(target ${testprogs_targets})
-       list(APPEND bin_files ${CMAKE_CURRENT_BINARY_DIR}/testProgs/${target}${CMAKE_EXECUTABLE_SUFFIX})
+       list(APPEND bin_files ${CMAKE_CURRENT_BINARY_DIR}/testProgs/${CONFIG_SUBDIR}/${target}${CMAKE_EXECUTABLE_SUFFIX})
    endforeach()
    
    list(APPEND bin_files
-       ${CMAKE_CURRENT_BINARY_DIR}/mediaServer/live555MediaServer${CMAKE_EXECUTABLE_SUFFIX}
-       ${CMAKE_CURRENT_BINARY_DIR}/proxyServer/live555ProxyServer${CMAKE_EXECUTABLE_SUFFIX}
-       ${CMAKE_CURRENT_BINARY_DIR}/hlsProxy/live555HLSProxy${CMAKE_EXECUTABLE_SUFFIX}
+       ${CMAKE_CURRENT_BINARY_DIR}/mediaServer/${CONFIG_SUBDIR}/live555MediaServer${CMAKE_EXECUTABLE_SUFFIX}
+       ${CMAKE_CURRENT_BINARY_DIR}/proxyServer/${CONFIG_SUBDIR}/live555ProxyServer${CMAKE_EXECUTABLE_SUFFIX}
+       ${CMAKE_CURRENT_BINARY_DIR}/hlsProxy/${CONFIG_SUBDIR}/live555HLSProxy${CMAKE_EXECUTABLE_SUFFIX}
    )
 endif()
 

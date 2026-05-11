@@ -2,11 +2,11 @@
 
 if(WIN32)
     set(LIVE555_BYPRODUCT
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/liveMedia.lib
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/BasicUsageEnvironment.lib
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/groupsock.lib
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/UsageEnvironment.lib
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/${CMAKE_BUILD_TYPE}/EpollTaskScheduler.lib
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/$<CONFIG>/liveMedia.lib
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/$<CONFIG>/BasicUsageEnvironment.lib
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/$<CONFIG>/groupsock.lib
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/$<CONFIG>/UsageEnvironment.lib
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/live555-install/lib/$<CONFIG>/EpollTaskScheduler.lib
     )
 else()
     set(LIVE555_BYPRODUCT
