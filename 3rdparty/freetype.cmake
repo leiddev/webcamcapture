@@ -2,7 +2,7 @@
 
 if(WIN32)
     set(FREETYPE_BYPRODUCT
-        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/freetype-install/lib/freetyped.lib
+        ${CMAKE_CURRENT_BINARY_DIR}/3rdparty/freetype-install/lib/freetype.lib
     )
 else()
     set(FREETYPE_BYPRODUCT
@@ -29,6 +29,7 @@ ExternalProject_Add(
         -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
         -DCMAKE_BUILD_TYPE=${CMAKE_BUILD_TYPE}
         -DBUILD_SHARED_LIBS=OFF
+        -DDISABLE_FORCE_DEBUG_POSTFIX=ON
         -DFT_DISABLE_ZLIB=ON
         -DFT_DISABLE_BZIP2=ON
         -DFT_DISABLE_PNG=ON
