@@ -19,7 +19,7 @@ A cross-platform webcam capture application featuring real-time video/audio proc
 
 - CMake 3.10+
 - C++14 compatible compiler
-- Windows: Visual Studio 2019+ with Windows SDK (DirectShow / VFW)
+- Windows: Visual Studio 2022+ with Windows SDK (DirectShow / VFW)
 - Linux: V4L2 development libraries
 
 All third-party dependencies are integrated in `3rdparty/` and built automatically via CMake ExternalProject:
