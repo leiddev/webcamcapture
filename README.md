@@ -44,14 +44,29 @@ All third-party dependencies are integrated in `3rdparty/` and built automatical
 
 ### Windows
 
+> **Strongly Recommended:** Use Visual Studio 2022's built-in CMake support (see below). This provides the best development experience with integrated debugging, IntelliSense, and seamless CMake configuration.
+
+#### Visual Studio 2022 (Recommended)
+
+1. Open Microsoft Visual Studio 2022 Community (or later edition).
+2. Select **Open Local Folder**, then open the folder containing the root `CMakeLists.txt`.
+3. VS2022 will automatically detect and configure the CMake project. Choose `x64-Debug` (or `x64-Release`) from the toolbar dropdown.
+4. Press **F5** to build and debug.
+
+For more details, refer to: [CMake projects in Visual Studio](https://learn.microsoft.com/en-us/cpp/build/cmake-projects-in-visual-studio)
+
+#### Command Line
+
+Simplified (uses default generator, builds Debug by default)
 ```bash
-# Simplified (uses default generator, builds Debug by default)
 mkdir build
 cd build
 cmake ..
 cmake --build .
+```
 
-# Explicit (recommended for reproducible builds)
+Explicit (recommended for reproducible builds)
+```bash
 mkdir build
 cd build
 cmake .. -G "Visual Studio 17 2022" -A x64
